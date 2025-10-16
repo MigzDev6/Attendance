@@ -1,0 +1,1478 @@
+{% extends "base.html" %}
+{% block title %}Events{% endblock %}
+
+{% block content %}
+<div class="p-6 space-y-8 bg-gray-50 min-h-full logo-background">
+
+  <!-- Page Title + Action Buttons -->
+  <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 lg:gap-4">
+    <div>
+      <h2 class="text-3xl font-bold text-gray-800 tracking-wide">Events Management</h2>
+      <p class="text-sm text-gray-500">Monitor schedules, update details, and keep attendance running smoothly.</p>
+    </div>
+    <div class="flex flex-col sm:flex-row gap-2 sm:gap-3">
+      <!-- Quick Scan Button -->
+      <button id="quickScanBtn" onclick="showQuickScanModal()"
+              class="bg-slate-800 hover:bg-slate-900 text-white px-6 py-3 rounded-lg shadow transition duration-150 font-semibold">
+        <span class="flex items-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h4m-4 8h4m-4-4h4m-4-4h4M8 4h.01M8 8h.01M8 12h.01M8 16h.01M8 20h.01M4 4h.01M4 8h.01M4 12h.01M4 16h.01M4 20h.01"></path>
+          </svg>
+          Quick Scan
+        </span>
+      </button>
+      
+      {% if session.get("user_type") != "officer" %}
+      <button onclick="openModal()"
+              class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 rounded-lg shadow transition duration-150 font-semibold">
+        Create Event
+      </button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Flash Notification -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div id="flash-container" class="fixed inset-0 flex items-center justify-center z-50 pointer-events-none">
+        {% for category, message in messages %}
+          <div class="relative bg-white text-black px-6 py-4 rounded-lg shadow-lg w-80 h-28 flex flex-col items-center justify-center pointer-events-auto animate-fade-in">
+            <span class="text-center font-semibold text-lg">{{ message }}</span>
+            <button onclick="this.parentElement.remove()" 
+                    class="absolute top-2 right-2 text-black hover:text-gray-500 text-xl font-bold">&times;</button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- Event List -->
+  <div class="bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden">
+    <div class="p-6 pb-0">
+      <h3 class="text-2xl font-semibold text-gray-800">Event List</h3>
+      <p class="text-sm text-gray-500 mt-1">Review upcoming activities and manage them in one place.</p>
+    </div>
+    <div class="overflow-x-auto">
+      <div class="max-h-96 overflow-y-auto">
+        <table id="eventTable" class="min-w-full border-collapse table-fixed">
+          <thead class="bg-gray-50 text-gray-700 text-left text-sm uppercase tracking-wider sticky top-0 z-10 border-b">
+            <tr>
+              <th class="px-4 py-3 font-semibold w-64">Event Name</th>
+              <th class="px-4 py-3 font-semibold w-32">Date</th>
+              <th class="px-4 py-3 font-semibold w-28">Session</th>
+              <th class="px-4 py-3 font-semibold w-24">Semester</th>
+              <th class="px-4 py-3 font-semibold w-32">Time-In Opens</th>
+              <th class="px-4 py-3 font-semibold w-36">Time-In Closes</th>
+              <th class="px-4 py-3 font-semibold w-36">Time-Out Opens</th>
+              <th class="px-4 py-3 font-semibold w-36">Time-Out Closes</th>
+              <th class="px-4 py-3 text-center font-semibold w-48">Actions</th>
+            </tr>
+          </thead>
+        <tbody id="eventTableBody">
+          {% for event in events %}
+          <tr id="event-row-{{ event.id }}" class="border-b border-gray-200 hover:bg-gray-100 transition cursor-pointer animate-fade-in"
+              data-animation-delay="{{ loop.index0 * 100 }}"
+              data-event-stats="{{ event.stats | tojson | e }}"
+        data-event-name="{{ event.event_name | e }}"
+              data-session-slot="{{ event.session_slot | default('', true) | e }}"
+              data-start-time="{{ event.start_time or '' }}"
+              data-cutoff-time="{{ event.cutoff_time or '' }}"
+              data-time-out-start="{{ event.time_out_start or '' }}"
+              data-time-out-end="{{ event.time_out_end or '' }}">
+            <td class="px-4 py-3 font-medium text-gray-800 clickable-cell overflow-hidden text-ellipsis whitespace-nowrap" title="{{ event.event_name }}">{{ event.event_name }}</td>
+            <td class="px-4 py-3 text-gray-600 clickable-cell overflow-hidden text-ellipsis whitespace-nowrap">{{ event.event_date }}</td>
+            <td class="px-4 py-3 text-gray-600 clickable-cell overflow-hidden text-ellipsis whitespace-nowrap">{{ event.session_slot or '-' }}</td>
+            <td class="px-4 py-3 text-gray-600 clickable-cell overflow-hidden text-ellipsis whitespace-nowrap">{{ event.semester }}</td>
+            <td class="px-4 py-3 text-gray-600 clickable-cell overflow-hidden text-ellipsis whitespace-nowrap">
+              {% if event.start_time %}
+                {% set hour, minute = event.start_time.split(':') %}
+                {{ "%d:%02d %s"|format((hour|int % 12) or 12, minute|int, "AM" if hour|int < 12 else "PM") }}
+              {% else %}
+                -
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-gray-600 clickable-cell overflow-hidden text-ellipsis whitespace-nowrap">
+              {% if event.cutoff_time %}
+                {% set hour, minute = event.cutoff_time.split(':') %}
+                {{ "%d:%02d %s"|format((hour|int % 12) or 12, minute|int, "AM" if hour|int < 12 else "PM") }}
+              {% else %}
+                -
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-gray-600 clickable-cell overflow-hidden text-ellipsis whitespace-nowrap">
+              {% if event.time_out_start %}
+                {% set hour, minute = event.time_out_start.split(':') %}
+                {{ "%d:%02d %s"|format((hour|int % 12) or 12, minute|int, "AM" if hour|int < 12 else "PM") }}
+              {% else %}
+                -
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-gray-600 clickable-cell overflow-hidden text-ellipsis whitespace-nowrap">
+              {% if event.time_out_end %}
+                {% set hour, minute = event.time_out_end.split(':') %}
+                {{ "%d:%02d %s"|format((hour|int % 12) or 12, minute|int, "AM" if hour|int < 12 else "PM") }}
+              {% else %}
+                -
+              {% endif %}
+            </td>
+            <td class="px-2 py-3 text-center overflow-hidden">
+              <div class="flex flex-col sm:flex-row sm:justify-center gap-2">
+                <a href="{{ url_for('event.view_attendance', event_id=event.id) }}"
+                   class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors duration-150 block text-center"
+                   data-action="view">
+                   View
+                </a>
+
+                {% if session.get("user_type") != "officer" %}
+                <button type="button"
+                        class="event-action-btn bg-amber-500 hover:bg-amber-600 text-white px-3 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors duration-150"
+                        data-action="edit"
+                        data-event-id="{{ event.id }}"
+                        data-event-name="{{ event.event_name }}"
+                        data-event-date="{{ event.event_date }}"
+                        data-semester="{{ event.semester }}"
+                        data-session-slot="{{ event.session_slot or '' }}"
+                        data-start-time="{{ event.start_time or '' }}"
+                        data-cutoff-time="{{ event.cutoff_time or '' }}"
+                        data-time-out-start="{{ event.time_out_start or '' }}"
+                        data-time-out-end="{{ event.time_out_end or '' }}">
+                  Edit
+                </button>
+
+                <button type="button"
+                        class="event-action-btn bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors duration-150"
+                        data-action="delete"
+                        data-event-id="{{ event.id }}"
+                        data-event-name="{{ event.event_name | e }}">
+                  Delete
+                </button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="9" class="text-center text-gray-400 py-8">
+              <div class="flex flex-col items-center justify-center space-y-2">
+                <svg class="w-12 h-12 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                </svg>
+                <p class="text-lg font-medium">No events available</p>
+                <p class="text-sm text-gray-500">Add an event to populate this list.</p>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% if session.get("user_type") != "officer" %}
+<!-- Create Event Modal -->
+<div id="eventModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
+  <div class="bg-white rounded-xl shadow-lg w-full max-w-lg p-6 relative border" style="max-height: calc(100vh - 4rem); overflow-y: auto;">
+    <h3 class="text-2xl font-semibold text-gray-800 mb-4">Create New Event</h3>
+    <form id="createEventForm" class="space-y-4">
+      <div>
+        <label class="block text-gray-700 mb-1">Event Name</label>
+        <input type="text" name="event_name" placeholder="e.g. AMALYMPICS"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Event Date</label>
+        <input type="date" name="event_date"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Semester</label>
+        <select name="semester" class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+          <option value="">Select Semester</option>
+          <option value="1st">1st</option>
+          <option value="2nd">2nd</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Attendance Session</label>
+  <select name="session_slot" id="session_slot" class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+          <option value="">Select Session</option>
+          <option value="Morning">Morning</option>
+          <option value="Afternoon">Afternoon</option>
+          <option value="Evening">Evening</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Start Time (Time-in opens)</label>
+        <input type="time" name="start_time"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Attendance Cutoff Time</label>
+        <input type="time" name="cutoff_time"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Time-Out Window Opens</label>
+        <input type="time" name="time_out_start"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Time-Out Window Closes</label>
+        <input type="time" name="time_out_end"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div class="flex justify-end space-x-2 pt-4">
+        <button type="button" onclick="closeModal()"
+                class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg transition-all duration-200 hover:shadow-lg">Cancel</button>
+        <button type="submit" id="createEventBtn"
+                class="bg-green-600 hover:bg-green-700 text-white font-medium px-6 py-2 rounded-lg shadow flex items-center gap-2 transition-all duration-200 hover:shadow-lg">
+          <span id="createEventBtnText">Save Event</span>
+          <svg id="createEventSpinner" class="hidden animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+        </button>
+      </div>
+    </form>
+    <button onclick="closeModal()" class="absolute top-3 right-3 text-gray-600 hover:text-gray-800 text-xl font-bold">&times;</button>
+  </div>
+</div>
+
+<!-- Update Event Modal -->
+<div id="updateEventModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
+  <div class="bg-white rounded-xl shadow-lg w-full max-w-lg p-6 relative border" style="max-height: calc(100vh - 4rem); overflow-y: auto;">
+    <h3 class="text-2xl font-semibold text-gray-800 mb-4">Update Event</h3>
+    <form id="updateEventForm" class="space-y-4" method="POST">
+      <div>
+        <label class="block text-gray-700 mb-1">Event Name</label>
+        <input type="text" name="event_name" id="update_event_name"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Event Date</label>
+        <input type="date" name="event_date" id="update_event_date"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Semester</label>
+        <select name="semester" id="update_semester"
+                class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+          <option value="">Select Semester</option>
+          <option value="1st">1st</option>
+          <option value="2nd">2nd</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Attendance Session</label>
+        <select name="session_slot" id="update_session_slot"
+                class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+          <option value="">Select Session</option>
+          <option value="Morning">Morning</option>
+          <option value="Afternoon">Afternoon</option>
+          <option value="Evening">Evening</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Start Time (Time-in opens)</label>
+        <input type="time" name="start_time" id="update_start_time"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Attendance Cutoff Time</label>
+        <input type="time" name="cutoff_time" id="update_cutoff_time"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Time-Out Window Opens</label>
+        <input type="time" name="time_out_start" id="update_time_out_start"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Time-Out Window Closes</label>
+        <input type="time" name="time_out_end" id="update_time_out_end"
+               class="w-full px-4 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:ring-2 focus:ring-blue-500" required>
+      </div>
+      <div class="flex justify-end space-x-2 pt-4">
+        <button type="button" onclick="closeUpdateModal()"
+                class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg transition-all duration-200 hover:shadow-lg">Cancel</button>
+        <button type="submit"
+                class="bg-yellow-600 hover:bg-yellow-700 text-white font-medium px-6 py-2 rounded-lg shadow transition-all duration-200 hover:shadow-lg">
+          Update Event
+        </button>
+      </div>
+    </form>
+    <button onclick="closeUpdateModal()" class="absolute top-3 right-3 text-gray-600 hover:text-gray-800 text-xl font-bold">&times;</button>
+  </div>
+</div>
+
+<!-- Redesigned Attendance Stats Modal -->
+<div id="statsModal" class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center hidden z-50">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8 relative border">
+    <h3 id="statsModalTitle" class="text-2xl font-bold text-gray-800 mb-6 text-center">Attendance Stats</h3>
+    
+    <div class="grid grid-cols-2 gap-4 mb-6">
+      <!-- Card Style Stats -->
+      <div class="bg-gray-100 rounded-lg p-4 flex flex-col items-center justify-center shadow hover:scale-105 transition border">
+        <span class="text-green-600 text-3xl font-bold" id="statsAttended">0</span>
+        <span class="text-gray-700 mt-1">Attended</span>
+      </div>
+      <div class="bg-gray-100 rounded-lg p-4 flex flex-col items-center justify-center shadow hover:scale-105 transition border">
+        <span class="text-yellow-600 text-3xl font-bold" id="statsLate">0</span>
+        <span class="text-gray-700 mt-1">Late</span>
+      </div>
+      <div class="bg-gray-100 rounded-lg p-4 flex flex-col items-center justify-center shadow hover:scale-105 transition border">
+        <span class="text-purple-600 text-3xl font-bold" id="statsNoTimeOut">0</span>
+        <span class="text-gray-700 mt-1">No Time Out</span>
+      </div>
+      <div class="bg-gray-100 rounded-lg p-4 flex flex-col items-center justify-center shadow hover:scale-105 transition border">
+        <span class="text-red-600 text-3xl font-bold" id="statsAbsent">0</span>
+        <span class="text-gray-700 mt-1">Absent</span>
+      </div>
+    </div>
+
+    <!-- Progress Bar -->
+    <div class="w-full h-4 bg-gray-200 rounded-full overflow-hidden flex border">
+      <div id="barAttended" class="h-4 bg-green-500 transition-all"></div>
+      <div id="barLate" class="h-4 bg-yellow-500 transition-all"></div>
+      <div id="barNoTimeOut" class="h-4 bg-purple-500 transition-all"></div>
+      <div id="barAbsent" class="h-4 bg-red-500 transition-all"></div>
+    </div>
+
+    <button onclick="closeStatsModal()" class="absolute top-3 right-3 text-gray-600 hover:text-gray-800 text-xl font-bold">&times;</button>
+  </div>
+</div>
+{% endif %}
+
+<!-- Quick Scan Modal -->
+<div id="quickScanModal" class="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm hidden flex items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 relative border border-gray-200 transform scale-95 opacity-0 transition-all duration-300" style="animation: modalFadeIn 0.3s ease-out forwards;">
+    
+    <!-- Close Button -->
+    <button onclick="closeQuickScanModal()" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-all duration-200">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+      </svg>
+    </button>
+
+    <!-- Header -->
+    <div class="text-center mb-6">
+      <div class="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg">
+        <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h4m-4 8h4m-4-4h4m-4-4h4M8 4h.01M8 8h.01M8 12h.01M8 16h.01M8 20h.01M4 4h.01M4 8h.01M4 12h.01M4 16h.01M4 20h.01"></path>
+        </svg>
+      </div>
+      <h3 class="text-2xl font-bold text-gray-800 mb-2">Quick Scan Access</h3>
+      <p class="text-gray-600 text-sm">Select an event to start scanning attendance</p>
+    </div>
+
+    <!-- Event Selection -->
+    <div class="space-y-4">
+      <label class="block text-sm font-semibold text-gray-700 mb-2">Choose Event to Scan:</label>
+      <select id="quickScanEventSelect" class="w-full px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 outline-none">
+        <option value="">-- Select an Event --</option>
+        {% for event in events %}
+        <option value="{{ event.id }}">{{ event.event_name }} - {{ event.event_date }}{% if event.session_slot %} ({{ event.session_slot }}){% endif %}</option>
+        {% endfor %}
+      </select>
+      
+      <!-- Quick Access Buttons -->
+      <div class="grid grid-cols-1 gap-3 mt-4">
+        <button onclick="goToSelectedEvent()" id="goToEventBtn" disabled
+                class="w-full px-6 py-3 bg-slate-800 hover:bg-slate-900 text-white rounded-xl transition duration-150 font-semibold shadow disabled:opacity-50 disabled:cursor-not-allowed">
+          <span class="flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            Go to Scanning Page
+          </span>
+        </button>
+        
+        <button onclick="closeQuickScanModal()" 
+                class="w-full px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition-all duration-200 font-semibold border border-gray-200 hover:border-gray-300">
+          Cancel
+        </button>
+      </div>
+    </div>
+    
+    <!-- Quick Tips -->
+    <div class="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+      <h4 class="font-semibold text-blue-800 mb-2 flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        Quick Tips
+      </h4>
+      <ul class="text-blue-700 text-sm space-y-1">
+        <li>• Use any barcode/QR code scanner device</li>
+        <li>• Student ID cards work as barcodes</li>
+        <li>• Manual typing is also supported</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+// Default session windows to keep schedule presets consistent.
+const sessionTimePresets = {
+  Morning: {
+    start_time: "06:00",
+    cutoff_time: "07:00",
+    time_out_start: "11:00",
+    time_out_end: "11:30"
+  },
+  Afternoon: {
+    start_time: "12:30",
+    cutoff_time: "13:30",
+    time_out_start: "17:00",
+    time_out_end: "17:30"
+  },
+  Evening: {
+    start_time: "17:30",
+    cutoff_time: "18:30",
+    time_out_start: "20:30",
+    time_out_end: "21:00"
+  }
+};
+
+function applySessionPreset(formEl, sessionValue) {
+  if (!formEl) return;
+  const preset = sessionTimePresets[sessionValue];
+  if (!preset) return;
+
+  const startInput = formEl.querySelector('input[name="start_time"]');
+  const cutoffInput = formEl.querySelector('input[name="cutoff_time"]');
+  const outStartInput = formEl.querySelector('input[name="time_out_start"]');
+  const outEndInput = formEl.querySelector('input[name="time_out_end"]');
+
+  if (startInput) startInput.value = preset.start_time;
+  if (cutoffInput) cutoffInput.value = preset.cutoff_time;
+  if (outStartInput) outStartInput.value = preset.time_out_start;
+  if (outEndInput) outEndInput.value = preset.time_out_end;
+}
+
+function openModal() {
+  const modal = document.getElementById("eventModal");
+  modal.classList.remove("hidden");
+  const formEl = document.getElementById("createEventForm");
+  const sessionSelect = formEl ? formEl.querySelector('select[name="session_slot"]') : null;
+  if (sessionSelect && sessionTimePresets[sessionSelect.value]) {
+    applySessionPreset(formEl, sessionSelect.value);
+  }
+}
+function closeModal() { document.getElementById("eventModal").classList.add("hidden"); }
+
+// Inline event handler for edit button
+function editEventHandler(button) {
+  console.log('Edit button clicked via inline handler');
+  const eventData = {
+    id: button.dataset.eventId,
+    event_name: button.dataset.eventName,
+    event_date: button.dataset.eventDate,
+    semester: button.dataset.semester,
+    session_slot: button.dataset.sessionSlot,
+    start_time: button.dataset.startTime,
+    cutoff_time: button.dataset.cutoffTime,
+    time_out_start: button.dataset.timeOutStart,
+    time_out_end: button.dataset.timeOutEnd
+  };
+  console.log('Event data:', eventData);
+  openUpdateModal(eventData);
+}
+
+function openUpdateModal(event) {
+  console.log('Opening update modal with event:', event);
+  document.getElementById("updateEventModal").classList.remove("hidden");
+  document.getElementById("update_event_name").value = event.event_name;
+  document.getElementById("update_event_date").value = event.event_date;
+  document.getElementById("update_semester").value = event.semester;
+  document.getElementById("update_session_slot").value = event.session_slot || "";
+  document.getElementById("update_start_time").value = event.start_time || "";
+  document.getElementById("update_cutoff_time").value = event.cutoff_time || "";
+  document.getElementById("update_time_out_start").value = event.time_out_start || "";
+  document.getElementById("update_time_out_end").value = event.time_out_end || "";
+  document.getElementById("updateEventForm").action = `/update_event/${event.id}`;
+  console.log('Update modal opened successfully');
+}
+function closeUpdateModal() { document.getElementById("updateEventModal").classList.add("hidden"); }
+
+function openStatsModal(stats, eventName) {
+  console.log('Opening stats modal for:', eventName, 'with stats:', stats);
+  
+  document.getElementById("statsModalTitle").textContent = `Attendance Stats: ${eventName}`;
+  
+  // Ensure stats values are numbers
+  const attended = parseInt(stats.attended) || 0;
+  const late = parseInt(stats.late) || 0;
+  const noTimeOut = parseInt(stats.no_time_out) || 0;
+  const absent = parseInt(stats.absent) || 0;
+  const total = attended + late + noTimeOut + absent || 1;
+  
+  console.log('Processed stats:', {attended, late, noTimeOut, absent, total});
+  
+  document.getElementById("statsAttended").textContent = attended;
+  document.getElementById("statsLate").textContent = late;
+  document.getElementById("statsNoTimeOut").textContent = noTimeOut;
+  document.getElementById("statsAbsent").textContent = absent;
+  
+  document.getElementById("barAttended").style.width = (attended/total*100)+'%';
+  document.getElementById("barLate").style.width = (late/total*100)+'%';
+  document.getElementById("barNoTimeOut").style.width = (noTimeOut/total*100)+'%';
+  document.getElementById("barAbsent").style.width = (absent/total*100)+'%';
+  
+  document.getElementById("statsModal").classList.remove("hidden");
+}
+function closeStatsModal() { document.getElementById("statsModal").classList.add("hidden"); }
+
+// Fetch real-time event statistics
+async function fetchAndShowEventStats(eventId) {
+  try {
+    console.log('Fetching stats for event ID:', eventId);
+    
+    // Show loading state
+    document.getElementById("statsModalTitle").textContent = "Loading...";
+    document.getElementById("statsAttended").textContent = "...";
+    document.getElementById("statsLate").textContent = "...";
+    document.getElementById("statsNoTimeOut").textContent = "...";
+    document.getElementById("statsAbsent").textContent = "...";
+    
+    // Show modal with loading state
+    document.getElementById("statsModal").classList.remove("hidden");
+    
+    // Fetch real-time data
+    const response = await fetch(`/event_stats/${eventId}`);
+    
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    
+    const data = await response.json();
+    console.log('Received real-time stats:', data);
+    
+    if (data.success) {
+      // Update modal with real-time data
+      openStatsModal(data.stats, data.event_name);
+    } else {
+      throw new Error(data.message || 'Failed to fetch stats');
+    }
+    
+  } catch (error) {
+    console.error('Error fetching event stats:', error);
+    
+    // Show error in modal
+    document.getElementById("statsModalTitle").textContent = "Error Loading Stats";
+    document.getElementById("statsAttended").textContent = "0";
+    document.getElementById("statsLate").textContent = "0";
+    document.getElementById("statsNoTimeOut").textContent = "0";
+    document.getElementById("statsAbsent").textContent = "0";
+    
+    // You could also close the modal and show a notification
+    // closeStatsModal();
+    // showNotification('Failed to load attendance stats', 'error');
+  }
+}
+
+// --- Socket.IO Real-time CRUD ---
+const socket = io();
+const sessionUserType = "{{ session.get('user_type') }}";
+
+function formatTime(value) {
+  if (!value) return '-';
+  const [hour, minute] = value.split(":");
+  let h = parseInt(hour, 10);
+  const m = parseInt(minute, 10);
+  const ampm = h < 12 ? "AM" : "PM";
+  h = h % 12 || 12;
+  return `${h}:${m.toString().padStart(2,'0')} ${ampm}`;
+}
+
+function escapeHtml(value) {
+  if (!value) return '';
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function eventRowHtml(event) {
+  const statsPayload = JSON.stringify(event.stats || {});
+  const nameForAttr = escapeHtml(event.event_name || '');
+  const nameForJs = JSON.stringify(event.event_name || '');
+  return `<tr id="event-row-${event.id}" class="border-b border-gray-700 hover:bg-gray-800 transition cursor-pointer animate-fade-in"
+          data-event-stats='${statsPayload}'
+          data-event-name="${nameForAttr}"
+          data-session-slot="${event.session_slot || ''}"
+          data-start-time="${event.start_time || ''}"
+          data-cutoff-time="${event.cutoff_time || ''}"
+          data-time-out-start="${event.time_out_start || ''}"
+          data-time-out-end="${event.time_out_end || ''}"
+          onclick='openStatsModal(${statsPayload}, ${nameForJs})'>
+    <td class="px-4 py-3 font-medium text-white">${event.event_name}</td>
+    <td class="px-4 py-3 text-gray-300">${event.event_date}</td>
+    <td class="px-4 py-3 text-gray-300">${event.session_slot || '-'}</td>
+    <td class="px-4 py-3 text-gray-300">${event.semester}</td>
+    <td class="px-4 py-3 text-gray-300">${formatTime(event.start_time)}</td>
+    <td class="px-4 py-3 text-gray-300">${formatTime(event.cutoff_time)}</td>
+    <td class="px-4 py-3 text-gray-300">${formatTime(event.time_out_start)}</td>
+    <td class="px-4 py-3 text-gray-300">${formatTime(event.time_out_end)}</td>
+    <td class="px-4 py-3 text-center space-x-2">
+      <a href="/attendance/${event.id}" onclick="event.stopPropagation()" class="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded text-sm shadow transition-all duration-200 hover:shadow-lg">View</a>
+      ${sessionUserType !== "officer" ? `
+      <button type="button" class="event-action-btn bg-yellow-600 hover:bg-yellow-700 text-white px-3 py-1 rounded text-sm shadow transition-all duration-200 hover:shadow-lg" 
+              data-action="edit" data-event-id="${event.id}" data-event-name="${event.event_name}" 
+              data-event-date="${event.event_date}" data-semester="${event.semester}" data-session-slot="${event.session_slot || ''}"
+              data-start-time="${event.start_time || ''}" data-cutoff-time="${event.cutoff_time || ''}"
+              data-time-out-start="${event.time_out_start || ''}" data-time-out-end="${event.time_out_end || ''}">
+        <span class="flex items-center justify-center gap-1">
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+          </svg>
+          Edit
+        </span>
+      </button>
+      <button type="button" class="event-action-btn bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-sm shadow transition-all duration-200 hover:shadow-lg" 
+              data-action="delete" data-event-id="${event.id}" data-event-name="${event.event_name}">
+        <span class="flex items-center justify-center gap-1">
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+          </svg>
+          Delete
+        </span>
+      </button>` : ""}
+    </td>
+  </tr>`;
+}
+
+socket.on("event_added", function(event) {
+  if (document.getElementById(`event-row-${event.id}`)) return;
+  const tbody = document.getElementById("eventTableBody");
+  // Create a temporary container to parse the returned HTML
+  const wrapper = document.createElement('tbody');
+  wrapper.innerHTML = eventRowHtml(event);
+  const newRow = wrapper.querySelector('tr');
+  if (!newRow) return;
+  newRow.id = `event-row-${event.id}`;
+  newRow.classList.add("border-b", "border-gray-700", "hover:bg-gray-800", "transition", "cursor-pointer", "animate-fade-in");
+  newRow.style.animationDelay = "0ms";
+  // Attach click handler for opening stats modal (skip clicks on buttons/links inside)
+  newRow.addEventListener('click', function(e) {
+    if (e.target.closest('.event-action-btn') || e.target.tagName === 'A' || e.target.tagName === 'BUTTON') return;
+    openStatsModal(event.stats, event.event_name);
+  });
+  tbody.appendChild(newRow);
+});
+
+socket.on("event_updated", function(event) {
+  const row = document.getElementById(`event-row-${event.id}`);
+  if (row) row.outerHTML = eventRowHtml(event);
+});
+
+socket.on("event_deleted", function(data) {
+  const row = document.getElementById(`event-row-${data.id}`);
+  if (row) row.remove();
+});
+
+// Listen for real-time attendance updates
+socket.on("attendance_updated", function(data) {
+  console.log('Attendance updated for event:', data.event_id);
+  
+  // Update the cached stats data in the row
+  const row = document.getElementById(`event-row-${data.event_id}`);
+  if (row && data.stats) {
+    row.dataset.eventStats = JSON.stringify(data.stats);
+    console.log('Updated cached stats for event row:', data.event_id);
+  }
+  
+  // If the stats modal is currently open for this event, refresh it
+  const modal = document.getElementById("statsModal");
+  const modalTitle = document.getElementById("statsModalTitle");
+  if (modal && !modal.classList.contains("hidden") && 
+      modalTitle.textContent.includes(data.event_name)) {
+    console.log('Refreshing open stats modal with new data');
+    openStatsModal(data.stats, data.event_name);
+  }
+});
+
+// AJAX Form Handlers to prevent page refresh
+document.getElementById("createEventForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  
+  const btn = document.getElementById("createEventBtn");
+  const btnText = document.getElementById("createEventBtnText");
+  const spinner = document.getElementById("createEventSpinner");
+  
+  // Show loading state
+  btn.disabled = true;
+  btn.classList.add("opacity-50", "cursor-not-allowed");
+  btnText.textContent = "Creating...";
+  spinner.classList.remove("hidden");
+  
+  const formData = new FormData(e.target);
+  const data = Object.fromEntries(formData);
+  
+  try {
+    const response = await fetch("{{ url_for('event.add_event') }}", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(data)
+    });
+    
+    const result = await response.json();
+    
+    if (result.success) {
+      // Show success message
+      showFlash(result.message || "Event created successfully!", "success");
+      // Reset form and close modal
+      e.target.reset();
+      closeModal();
+      // Auto-refresh events table and Quick Scan modal
+      await refreshEventsTable();
+      refreshQuickScanEvents();
+    } else {
+      showFlash(result.message || "Error creating event", "error");
+    }
+  } catch (error) {
+    console.error("Error creating event:", error);
+    showFlash("Connection error. Please try again.", "error");
+  } finally {
+    // Reset button state
+    btn.disabled = false;
+    btn.classList.remove("opacity-50", "cursor-not-allowed");
+    btnText.textContent = "Save Event";
+    spinner.classList.add("hidden");
+  }
+});
+
+// Update Event Form Handler
+document.getElementById("updateEventForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  
+  const formData = new FormData(e.target);
+  const data = Object.fromEntries(formData);
+  const eventId = e.target.action.split('/').pop();
+  
+  try {
+    const response = await fetch(e.target.action, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(data)
+    });
+    
+    const result = await response.json();
+    
+    if (result.success) {
+      showFlash(result.message || "Event updated successfully!", "success");
+      closeUpdateModal();
+      // Auto-refresh events table and Quick Scan modal
+      await refreshEventsTable();
+      refreshQuickScanEvents();
+    } else {
+      showFlash(result.message || "Error updating event", "error");
+    }
+  } catch (error) {
+    console.error("Error updating event:", error);
+    showFlash("Connection error. Please try again.", "error");
+  }
+});
+
+// Delete Event Function - Professional confirmation
+let deleteModalKeydownHandler = null;
+
+async function deleteEvent(eventId, eventName) {
+  // Show professional confirmation modal
+  confirmDeleteEvent(eventId, eventName);
+}
+
+// Professional delete confirmation function
+function confirmDeleteEvent(eventId, eventName) {
+  // Remove any existing modal instance to avoid duplicate overlays
+  cancelDeleteEvent();
+
+  // Create professional confirmation modal
+  const confirmModal = document.createElement('div');
+  confirmModal.id = 'deleteConfirmModal';
+  confirmModal.className = 'fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm flex items-center justify-center z-50 p-4';
+  confirmModal.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 relative border border-red-200 transform scale-95 opacity-0 transition-all duration-300" style="animation: modalFadeIn 0.3s ease-out forwards;">
+      <!-- Warning Icon -->
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16c-.77.833.192 2.5 1.732 2.5z"></path>
+          </svg>
+        </div>
+        <h3 class="text-xl font-bold text-gray-800 mb-2">Delete Event</h3>
+        <p class="text-gray-600">Are you sure you want to delete the event:</p>
+        <p class="font-semibold text-gray-800 mt-2">"${eventName}"</p>
+        <p class="text-sm text-red-600 mt-2">This action cannot be undone and will remove all attendance records for this event.</p>
+      </div>
+      
+      <!-- Action Buttons -->
+      <div class="flex gap-3">
+        <button onclick="cancelDeleteEvent()" class="flex-1 px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition-all duration-200 font-semibold">
+          Cancel
+        </button>
+        <button onclick="proceedDeleteEvent('${eventId}')" class="flex-1 px-4 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl transition-all duration-200 font-semibold shadow-lg hover:shadow-xl">
+          <span class="flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+            </svg>
+            Delete Event
+          </span>
+        </button>
+      </div>
+    </div>
+  `;
+  
+  document.body.appendChild(confirmModal);
+  document.body.style.overflow = 'hidden';
+  
+  // Add click outside to close
+  confirmModal.addEventListener('click', function(e) {
+    if (e.target === confirmModal) {
+      cancelDeleteEvent();
+    }
+  });
+  
+  // Add ESC key support
+  deleteModalKeydownHandler = function(e) {
+    if (e.key === 'Escape') {
+      cancelDeleteEvent();
+    }
+  };
+  document.addEventListener('keydown', deleteModalKeydownHandler);
+}
+
+// Cancel delete function
+function cancelDeleteEvent() {
+  const modal = document.getElementById('deleteConfirmModal');
+  if (modal) {
+    modal.remove();
+    document.body.style.overflow = '';
+  }
+  if (deleteModalKeydownHandler) {
+    document.removeEventListener('keydown', deleteModalKeydownHandler);
+    deleteModalKeydownHandler = null;
+  }
+}
+
+// Proceed with delete function
+async function proceedDeleteEvent(eventId) {
+  cancelDeleteEvent(); // Close the modal first
+  
+  try {
+    const response = await fetch(`/delete_event/${eventId}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({}) // Send empty JSON body to ensure it's recognized as JSON request
+    });
+    
+    // Check if response is ok
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    
+    const result = await response.json();
+    
+    if (result.success) {
+      showFlash(result.message || "Event deleted successfully!", "success");
+      // Auto-refresh events table and Quick Scan modal
+      await refreshEventsTable();
+      refreshQuickScanEvents();
+    } else {
+      showFlash(result.message || "Error deleting event", "error");
+    }
+  } catch (error) {
+    console.error("Error deleting event:", error);
+    showFlash("Connection error. Please try again.", "error");
+  }
+}
+
+// Auto-refresh events table function
+async function refreshEventsTable() {
+  try {
+    const response = await fetch("{{ url_for('event.event') }}");
+    const html = await response.text();
+    
+    // Create a temporary element to parse the response
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = html;
+    
+    // Extract the events table body
+    const newTableBody = tempDiv.querySelector('#eventTableBody');
+    const currentTableBody = document.querySelector('#eventTableBody');
+    
+    if (newTableBody && currentTableBody) {
+      currentTableBody.innerHTML = newTableBody.innerHTML;
+      
+      // Re-initialize event listeners for new buttons
+      initializeEventButtonListeners();
+      
+      console.log('Events table refreshed successfully');
+    }
+  } catch (error) {
+    console.error('Error refreshing events table:', error);
+  }
+}
+
+// Refresh Quick Scan modal events dropdown
+function refreshQuickScanEvents() {
+  const quickScanSelect = document.querySelector('#quickScanEventSelect');
+  if (quickScanSelect) {
+    // Fetch updated events for Quick Scan
+    fetch("{{ url_for('event.get_events_json') }}")
+      .then(response => response.json())
+      .then(events => {
+        // Clear existing options except the first one
+        const firstOption = quickScanSelect.firstElementChild?.cloneNode(true) || (() => {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = '-- Select an Event --';
+          return opt;
+        })();
+        quickScanSelect.innerHTML = '';
+        quickScanSelect.appendChild(firstOption);
+        firstOption.selected = true;
+        
+        // Add updated events
+        events.forEach(event => {
+          const option = document.createElement('option');
+          option.value = event.id;
+          const sessionLabel = event.session_slot ? ` (${event.session_slot})` : '';
+          option.textContent = `${event.event_name} - ${event.event_date}${sessionLabel}`;
+          quickScanSelect.appendChild(option);
+        });
+        
+        console.log('Quick Scan events refreshed successfully');
+        const goBtn = document.getElementById('goToEventBtn');
+        if (goBtn) {
+          goBtn.disabled = true;
+        }
+      })
+      .catch(error => {
+        console.error('Error refreshing Quick Scan events:', error);
+      });
+  }
+}
+
+// Initialize event button listeners for dynamically loaded content
+function initializeEventButtonListeners() {
+  // Re-initialize edit buttons
+  document.querySelectorAll('[data-action="edit"]').forEach(btn => {
+    btn.replaceWith(btn.cloneNode(true)); // Remove old listeners
+  });
+  
+  // Re-initialize delete buttons
+  document.querySelectorAll('[data-action="delete"]').forEach(btn => {
+    const newBtn = btn.cloneNode(true);
+    newBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      const eventId = this.dataset.eventId;
+      const eventName = this.dataset.eventName || 'Unknown Event';
+      deleteEvent(eventId, eventName);
+    });
+    btn.replaceWith(newBtn);
+  });
+  
+  // Re-initialize click handlers for table rows
+  document.querySelectorAll('.clickable-cell').forEach(cell => {
+    cell.addEventListener('click', function(e) {
+      if (!e.target.closest('button') && !e.target.closest('a')) {
+        const row = this.closest('tr');
+        const eventStats = row.dataset.eventStats;
+        const eventName = row.dataset.eventName;
+        
+        if (eventStats && eventName) {
+          try {
+            const stats = JSON.parse(eventStats);
+            openStatsModal(stats, eventName);
+          } catch (error) {
+            console.error('Error parsing event stats:', error);
+          }
+        }
+      }
+    });
+  });
+}
+
+// Flash message function
+function showFlash(message, category = "success") {
+  const flashContainer = document.createElement("div");
+  flashContainer.className = "fixed top-4 right-4 z-50";
+  
+  const flashDiv = document.createElement("div");
+  flashDiv.className = `px-6 py-4 rounded-lg shadow-lg text-white font-medium animate-fade-in
+    ${category === "success" ? "bg-green-600" : "bg-red-600"}`;
+  flashDiv.innerHTML = `
+    <div class="flex items-center justify-between">
+      <span>${message}</span>
+      <button class="ml-4 text-white hover:text-gray-200" onclick="this.parentElement.parentElement.remove()">&times;</button>
+    </div>
+  `;
+  
+  flashContainer.appendChild(flashDiv);
+  document.body.appendChild(flashContainer);
+  
+  // Auto remove after 5 seconds
+  setTimeout(() => {
+    if (flashContainer.parentNode) {
+      flashContainer.remove();
+    }
+  }, 5000);
+}
+
+// Initialize page animations and event handlers
+document.addEventListener('DOMContentLoaded', function() {
+  console.log('DOM Content Loaded - Events page initialized');
+  
+  // Initialize event button listeners
+  initializeEventButtonListeners();
+
+  const createForm = document.getElementById('createEventForm');
+  const updateForm = document.getElementById('updateEventForm');
+  const createSessionSelect = document.getElementById('session_slot');
+  const updateSessionSelect = document.getElementById('update_session_slot');
+
+  if (createSessionSelect && createForm) {
+    createSessionSelect.addEventListener('change', (event) => {
+      applySessionPreset(createForm, event.target.value);
+    });
+  }
+
+  if (updateSessionSelect && updateForm) {
+    updateSessionSelect.addEventListener('change', (event) => {
+      applySessionPreset(updateForm, event.target.value);
+    });
+  }
+  
+  // Check if action buttons exist
+  const actionButtons = document.querySelectorAll('.event-action-btn');
+  const editButtons = document.querySelectorAll('[data-action="edit"]');
+  const deleteButtons = document.querySelectorAll('[data-action="delete"]');
+  
+  console.log('Found action buttons:', actionButtons.length);
+  console.log('Found edit buttons:', editButtons.length);
+  console.log('Found delete buttons:', deleteButtons.length);
+  
+  editButtons.forEach((btn, index) => {
+    console.log(`Edit button ${index}:`, btn, 'Event ID:', btn.dataset.eventId);
+  });
+  
+  deleteButtons.forEach((btn, index) => {
+    console.log(`Delete button ${index}:`, btn, 'Event ID:', btn.dataset.eventId, 'Name:', btn.dataset.eventName);
+    
+    // Add direct click listener as backup
+    btn.addEventListener('click', function(e) {
+      console.log('Direct delete click detected!', e.target);
+      e.stopPropagation();
+      const eventId = this.dataset.eventId;
+      const eventName = this.dataset.eventName || 'Unknown Event';
+      if (eventId) {
+        deleteEvent(eventId, eventName);
+      }
+    });
+  });
+  
+  // Add staggered animation and click handlers to existing table rows
+  const existingRows = document.querySelectorAll('#eventTableBody tr');
+  existingRows.forEach((row, index) => {
+    if (row.id && row.id.startsWith('event-row-')) {
+      const delay = row.dataset.animationDelay || (index * 100);
+      row.style.animationDelay = `${delay}ms`;
+      row.classList.add('animate-fade-in');
+      
+      // Add direct click handler as backup - with real-time fetching
+      row.addEventListener('click', function(e) {
+        // Don't trigger if clicking on action buttons
+        if (e.target.closest('.event-action-btn') || 
+            e.target.tagName === 'A' || 
+            e.target.tagName === 'BUTTON') {
+          return;
+        }
+        
+        console.log('Direct row click handler triggered for:', this.id);
+        
+        // Extract event ID and fetch real-time stats
+        const eventId = this.id.replace('event-row-', '');
+        fetchAndShowEventStats(eventId);
+      });
+    }
+  });
+  
+  // Add enhanced event listener for table row clicks - with real-time data fetching
+  document.getElementById('eventTableBody').addEventListener('click', function(e) {
+    console.log('Table click detected on element:', e.target, 'Tag:', e.target.tagName, 'Classes:', e.target.className);
+    
+    const row = e.target.closest('tr');
+    console.log('Found row:', row, 'Row ID:', row?.id);
+    
+    if (!row || !row.id || !row.id.startsWith('event-row-')) {
+      console.log('Not a valid event row, ignoring click');
+      return;
+    }
+    
+    // Don't trigger if clicking on action buttons, links, or buttons
+    if (e.target.closest('.event-action-btn') || 
+        e.target.tagName === 'A' || 
+        e.target.tagName === 'BUTTON' ||
+        e.target.closest('button') ||
+        e.target.closest('a')) {
+      console.log('Clicked on interactive element, ignoring');
+      return;
+    }
+    
+    console.log('Valid row click detected, fetching real-time stats');
+    
+    // Extract event ID from row ID (event-row-123 -> 123)
+    const eventId = row.id.replace('event-row-', '');
+    console.log('Event ID:', eventId);
+    
+    // Fetch real-time stats from server
+    fetchAndShowEventStats(eventId);
+  });
+  
+  // Add event listener for action buttons
+  document.addEventListener('click', function(e) {
+    console.log('Click detected on:', e.target, 'Classes:', e.target.classList);
+    
+    // Find the action button (could be clicked element or its parent)
+    const actionButton = e.target.classList.contains('event-action-btn') 
+      ? e.target 
+      : e.target.closest('.event-action-btn');
+    
+    if (!actionButton) return;
+    
+    e.stopPropagation();
+    
+    const action = actionButton.dataset.action;
+    console.log('Action button clicked:', action, 'Button:', actionButton);
+    
+    if (action === 'edit') {
+      const eventData = {
+        id: actionButton.dataset.eventId,
+        event_name: actionButton.dataset.eventName,
+        event_date: actionButton.dataset.eventDate,
+        semester: actionButton.dataset.semester,
+        session_slot: actionButton.dataset.sessionSlot,
+        start_time: actionButton.dataset.startTime,
+        cutoff_time: actionButton.dataset.cutoffTime,
+        time_out_start: actionButton.dataset.timeOutStart,
+        time_out_end: actionButton.dataset.timeOutEnd
+      };
+      console.log('Edit button clicked, eventData:', eventData);
+      openUpdateModal(eventData);
+    } else if (action === 'delete') {
+      const eventId = actionButton.dataset.eventId;
+      const eventName = actionButton.dataset.eventName || 'Unknown Event';
+      console.log('Delete button clicked, ID:', eventId, 'Name:', eventName);
+      deleteEvent(eventId, eventName);
+    }
+    // 'view' action is handled by the href attribute
+  });
+  
+  // Add keyboard shortcuts for better UX
+  document.addEventListener('keydown', (e) => {
+    // Ctrl/Cmd + N to create new event (if not officer)
+    if ((e.ctrlKey || e.metaKey) && e.key === 'n' && sessionUserType !== "officer") {
+      e.preventDefault();
+      openModal();
+    }
+    
+    // Escape key to close any open modal
+    if (e.key === 'Escape') {
+      const modals = ['eventModal', 'updateEventModal', 'statsModal'];
+      modals.forEach(modalId => {
+        const modal = document.getElementById(modalId);
+        if (modal && !modal.classList.contains('hidden')) {
+          modal.classList.add('hidden');
+        }
+      });
+    }
+  });
+});
+
+// Quick Scan Modal Functions
+function showQuickScanModal() {
+  const modal = document.getElementById('quickScanModal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    
+    // Focus on select dropdown
+    const select = document.getElementById('quickScanEventSelect');
+    if (select) {
+      setTimeout(() => select.focus(), 300);
+    }
+  }
+}
+
+function closeQuickScanModal() {
+  const modal = document.getElementById('quickScanModal');
+  if (modal) {
+    modal.classList.add('hidden');
+    document.body.style.overflow = '';
+    
+    // Reset selection
+    const select = document.getElementById('quickScanEventSelect');
+    const btn = document.getElementById('goToEventBtn');
+    if (select) select.value = '';
+    if (btn) btn.disabled = true;
+  }
+}
+
+function goToSelectedEvent() {
+  const select = document.getElementById('quickScanEventSelect');
+  const eventId = select?.value;
+  
+  if (eventId) {
+    // Navigate to the attendance page for the selected event
+    window.location.href = `/attendance/${eventId}`;
+  }
+}
+
+// Event listener for select dropdown
+document.addEventListener('DOMContentLoaded', function() {
+  const select = document.getElementById('quickScanEventSelect');
+  const btn = document.getElementById('goToEventBtn');
+  
+  if (select && btn) {
+    select.addEventListener('change', function() {
+      btn.disabled = !this.value;
+    });
+  }
+  
+  // ESC key to close modal
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      const quickScanModal = document.getElementById('quickScanModal');
+      if (quickScanModal && !quickScanModal.classList.contains('hidden')) {
+        closeQuickScanModal();
+      }
+    }
+  });
+  
+  // Click outside to close
+  const quickScanModal = document.getElementById('quickScanModal');
+  if (quickScanModal) {
+    quickScanModal.addEventListener('click', function(e) {
+      if (e.target === this) {
+        closeQuickScanModal();
+      }
+    });
+  }
+});
+
+// Expose functions to global scope for modal functionality
+window.confirmDeleteEvent = confirmDeleteEvent;
+window.cancelDeleteEvent = cancelDeleteEvent;
+window.proceedDeleteEvent = proceedDeleteEvent;
+window.deleteEvent = deleteEvent;
+window.showQuickScanModal = showQuickScanModal;
+window.closeQuickScanModal = closeQuickScanModal;
+window.goToSelectedEvent = goToSelectedEvent;
+
+</script>
+
+<style>
+@keyframes fadeIn {
+    0% { 
+        opacity: 0; 
+        transform: scale(0.8) translateY(-20px); 
+    }
+    100% { 
+        opacity: 1; 
+        transform: scale(1) translateY(0); 
+    }
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes slideIn {
+    0% { 
+        opacity: 0; 
+        transform: translateX(-20px); 
+    }
+    100% { 
+        opacity: 1; 
+        transform: translateX(0); 
+    }
+}
+
+.animate-fade-in {
+    animation: fadeIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.animate-slide-in {
+    animation: slideIn 0.3s ease-out forwards;
+}
+
+tr:hover {
+    transform: translateX(2px);
+    transition: all 0.2s ease-in-out;
+}
+
+.bg-green-600:hover,
+.bg-yellow-600:hover,
+.bg-red-600:hover,
+.bg-blue-600:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+}
+
+#eventModal.hidden,
+#updateEventModal.hidden,
+#statsModal.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.95);
+}
+
+#eventModal:not(.hidden),
+#updateEventModal:not(.hidden),
+#statsModal:not(.hidden) {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+    transition: all 0.3s ease-in-out;
+}
+
+.grid > div:hover {
+    transform: scale(1.05);
+    transition: transform 0.2s ease-in-out;
+}
+
+@keyframes successPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }
+    50% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+}
+
+.success-pulse {
+    animation: successPulse 0.6s ease-out;
+}
+
+/* Enhanced clickable cells for better row interaction */
+.clickable-cell {
+    position: relative;
+    cursor: pointer;
+    min-height: 40px;
+    height: 100%;
+}
+
+.clickable-cell:hover {
+    background-color: rgba(75, 85, 99, 0.3);
+}
+
+/* Make the entire row more responsive to clicks */
+tr[id^="event-row-"] {
+    cursor: pointer;
+}
+
+tr[id^="event-row-"]:hover {
+    background-color: rgba(75, 85, 99, 0.5) !important;
+}
+
+tr[id^="event-row-"]:hover .clickable-cell {
+    background-color: transparent;
+}
+
+@media (max-width: 768px) {
+    .table-container th,
+    .table-container td {
+        padding: 0.5rem 0.25rem;
+        font-size: 0.75rem;
+    }
+    
+    .space-x-2 > * + * {
+        margin-left: 0.25rem;
+    }
+    
+    .px-3.py-1 {
+        padding: 0.25rem 0.5rem;
+        font-size: 0.75rem;
+    }
+}
+
+/* Events table scrolling */
+.events-table-container {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+.events-table-container::-webkit-scrollbar {
+  width: 8px;
+}
+
+.events-table-container::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+.events-table-container::-webkit-scrollbar-thumb {
+  background: #888;
+  border-radius: 4px;
+}
+
+.events-table-container::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+/* Ensure table cells don't overflow */
+.events-table-container table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.events-table-container td, .events-table-container th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Action buttons responsiveness */
+.event-action-btn {
+  white-space: nowrap;
+  min-width: 50px;
+}
+
+.logo-background {
+  position: relative;
+}
+
+.logo-background::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: url('/static/logo.png');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 50%;
+  opacity: 0.05;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.logo-background > * {
+  position: relative;
+  z-index: 10;
+}
+</style>
+{% endblock %}

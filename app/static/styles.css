@@ -1,0 +1,224 @@
+/* Autocomplete Dropdown Styles */
+.autocomplete-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background-color: #1f2937; /* gray-800 */
+  border: 1px solid #4b5563; /* gray-600 */
+  border-radius: 0.5rem;
+  max-height: 250px;
+  overflow-y: auto;
+  z-index: 1000;
+  margin-top: 0.25rem;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -2px rgba(0, 0, 0, 0.2);
+}
+
+.autocomplete-item {
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  border-bottom: 1px solid #374151; /* gray-700 */
+  transition: background-color 0.2s ease;
+}
+
+.autocomplete-item:last-child {
+  border-bottom: none;
+}
+
+.autocomplete-item:hover,
+.autocomplete-item.autocomplete-active {
+  background-color: #374151; /* gray-700 */
+}
+
+.autocomplete-dropdown::-webkit-scrollbar {
+  width: 8px;
+}
+
+.autocomplete-dropdown::-webkit-scrollbar-track {
+  background: #1f2937;
+  border-radius: 0.5rem;
+}
+
+.autocomplete-dropdown::-webkit-scrollbar-thumb {
+  background: #4b5563;
+  border-radius: 0.5rem;
+}
+
+.autocomplete-dropdown::-webkit-scrollbar-thumb:hover {
+  background: #6b7280;
+}
+
+/* Make relative positioning work properly on table cells */
+td.relative {
+  position: relative;
+}
+
+/* Edit Mode Styles */
+.editing-row {
+  background-color: #1e3a5f !important; /* Darker blue tint */
+  border-left: 3px solid #3b82f6 !important; /* Blue accent */
+}
+
+.edit-mode {
+  min-width: 100px;
+}
+
+.edit-actions {
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+/* Smooth transitions for edit mode */
+.view-mode,
+.edit-mode,
+.edit-btn,
+.edit-actions {
+  transition: all 0.2s ease;
+}
+
+/* Button hover effects */
+.edit-btn:hover,
+.save-btn:hover,
+.cancel-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+}
+
+.edit-btn:active,
+.save-btn:active,
+.cancel-btn:active {
+  transform: translateY(0);
+}
+
+/* Disabled state for save button */
+.save-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Make action cell not wrap */
+.action-cell {
+  white-space: nowrap;
+}
+
+/* Custom Scrollbar for Tables */
+.overflow-y-auto::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-track {
+  background: #1f2937; /* gray-800 */
+  border-radius: 5px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-thumb {
+  background: #4b5563; /* gray-600 */
+  border-radius: 5px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-thumb:hover {
+  background: #6b7280; /* gray-500 */
+}
+
+/* Firefox scrollbar */
+.overflow-y-auto {
+  scrollbar-width: thin;
+  scrollbar-color: #4b5563 #1f2937;
+}
+
+/* Ensure sticky headers work properly */
+thead.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: #1f2937; /* gray-800 */
+}
+
+/* Profile Modal Animation */
+@keyframes pulse-slow {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.02);
+  }
+}
+
+.animate-pulse-slow {
+  animation: pulse-slow 2s ease-in-out infinite;
+}
+
+/* Profile Modal Fade In */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+#profileModal > div {
+  animation: fadeIn 0.3s ease-out;
+}
+
+/* Profile Picture Glow Effect */
+#profileModal .border-green-400 {
+  box-shadow: 0 0 20px rgba(74, 222, 128, 0.5);
+}
+
+#profileModal .border-2 {
+  box-shadow: 0 0 30px rgba(74, 222, 128, 0.3);
+}
+
+/* Event Table Scrolling Fix */
+.events-table-container {
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+.events-table-container table {
+  min-width: 100%;
+}
+
+/* Ensure actions column doesn't overflow */
+.events-table-container td:last-child {
+  position: relative;
+}
+
+/* Custom scrollbar for events table */
+.events-table-container::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.events-table-container::-webkit-scrollbar-track {
+  background: #f3f4f6;
+  border-radius: 0.5rem;
+}
+
+.events-table-container::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 0.5rem;
+}
+
+.events-table-container::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+/* Fix table layout for better responsiveness */
+#eventTable {
+  table-layout: fixed;
+  width: 100%;
+}
+
+/* Ensure text doesn't break the layout */
+#eventTable td {
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}

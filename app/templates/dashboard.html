@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="flex flex-col min-h-full p-3 md:p-6 gap-4 md:gap-8 pb-16 bg-gray-50 logo-background">
+
+  <!-- Page Title -->
+  <h2 class="text-2xl md:text-4xl font-bold text-gray-800 tracking-wide text-center">📊 Attendance Dashboard</h2>
+
+  <!-- Global Stat Cards -->
+  <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-6 text-center">
+    <div class="bg-white p-3 md:p-6 rounded-2xl shadow-lg border border-gray-200">
+      <h3 class="text-gray-600 text-sm uppercase font-semibold">Total Students</h3>
+      <p class="text-4xl font-bold text-gray-800 mt-2">{{ total_students }}</p>
+    </div>
+    <div class="bg-white p-3 md:p-6 rounded-2xl shadow-lg border border-gray-200">
+      <h3 class="text-gray-600 text-xs md:text-sm uppercase font-semibold">Total Events</h3>
+      <p class="text-2xl md:text-4xl font-bold text-gray-800 mt-2">{{ total_events }}</p>
+    </div>
+    <div class="bg-white p-3 md:p-6 rounded-2xl shadow-lg border border-gray-200 col-span-2 lg:col-span-1">
+      <h3 class="text-gray-600 text-xs md:text-sm uppercase font-semibold">ON-Time (All Events)</h3>
+      <p class="text-2xl md:text-4xl font-bold text-green-600 mt-2">{{ total_present }}</p>
+      <p class="text-xs md:text-sm text-gray-500 mt-1">Rate: {{ attendance_rate }}</p>
+    </div>
+    <div class="bg-white p-3 md:p-6 rounded-2xl shadow-lg border border-gray-200">
+      <h3 class="text-gray-600 text-xs md:text-sm uppercase font-semibold">Late</h3>
+      <p class="text-2xl md:text-4xl font-bold text-yellow-600 mt-2">{{ total_late }}</p>
+      <p class="text-xs md:text-sm text-gray-500 mt-1">({{ late_percentage }})</p>
+    </div>
+    <div class="bg-white p-3 md:p-6 rounded-2xl shadow-lg border border-gray-200">
+      <h3 class="text-gray-600 text-xs md:text-sm uppercase font-semibold">Absent</h3>
+      <p class="text-2xl md:text-4xl font-bold text-red-600 mt-2">{{ total_absent }}</p>
+      <p class="text-xs md:text-sm text-gray-500 mt-1">({{ absent_percentage }})</p>
+    </div>
+  </div>
+
+  <!-- Main Section -->
+  <div class="flex flex-col lg:flex-row gap-8 mt-6 flex-1">
+
+    <!-- Recent Events Cards -->
+    <div class="bg-white border border-gray-200 rounded-2xl shadow-lg flex flex-col p-6 flex-1 min-h-0">
+      <h3 class="text-2xl font-semibold text-gray-800 mb-4">Recent Events</h3>
+      <div class="grid grid-cols-1 gap-4 overflow-y-auto max-h-96">
+        {% for event in events[:5] %}
+        <div class="bg-gray-50 p-4 rounded-lg hover:bg-gray-100 transition border border-gray-200">
+          <div class="flex justify-between items-center mb-2">
+            <div>
+              <p class="text-gray-800 font-medium text-lg">{{ event.event_name }}</p>
+              <p class="text-gray-600 text-sm">{{ event.event_date }}</p>
+            </div>
+            <p class="text-gray-500 text-sm">{{ event.total_students }} Students</p>
+          </div>
+          <div class="flex justify-between text-sm text-gray-700 mt-2">
+            <span class="text-green-600 font-semibold">On-Time: {{ event.present }}</span>
+            <span class="text-yellow-600 font-semibold">Late: {{ event.late }}</span>
+            <span class="text-red-600 font-semibold">Absent: {{ event.absent }}</span>
+          </div>
+          {% set total = event.total_students %}
+          {% set present_pct = (event.present / total * 100) if total > 0 else 0 %}
+          {% set late_pct = (event.late / total * 100) if total > 0 else 0 %}
+          {% set absent_pct = (event.absent / total * 100) if total > 0 else 0 %}
+
+                      <div class="relative w-full h-4 bg-gray-200 rounded-full overflow-hidden">
+              <div class="absolute h-4 rounded-l-full transition-all duration-1000 bg-green-500"
+                   data-width="{{ present_pct|round(0) }}"></div>
+              <div class="absolute h-4 transition-all duration-1000 bg-yellow-500"
+                   data-width="{{ late_pct|round(0) }}"
+                   data-left="{{ present_pct|round(0) }}"></div>
+              <div class="absolute h-4 rounded-r-full transition-all duration-1000 bg-red-500"
+                   data-width="{{ absent_pct|round(0) }}"
+                   data-left="{{ (present_pct + late_pct)|round(0) }}"></div>
+            </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Overall Attendance Chart -->
+    <div class="bg-gradient-to-br from-white to-gray-50 border border-gray-200 rounded-2xl shadow-xl p-6 flex-1 min-h-0 flex flex-col relative overflow-hidden">
+      <!-- Decorative background elements -->
+      <div class="absolute top-0 right-0 w-20 h-20 bg-blue-100 rounded-full -translate-y-10 translate-x-10 opacity-30"></div>
+      <div class="absolute bottom-0 left-0 w-16 h-16 bg-green-100 rounded-full translate-y-8 -translate-x-8 opacity-30"></div>
+      
+      <div class="relative z-10">
+        <div class="flex items-center justify-center mb-6">
+          <div class="bg-gradient-to-r from-blue-500 to-green-500 w-1 h-8 rounded-full mr-3"></div>
+          <h3 class="text-2xl md:text-3xl font-bold text-gray-800 text-center">
+            📊 Overall Attendance Analytics
+          </h3>
+          <div class="bg-gradient-to-r from-green-500 to-blue-500 w-1 h-8 rounded-full ml-3"></div>
+        </div>
+        
+        <div class="bg-white rounded-xl shadow-inner p-4 border border-gray-100">
+          <div class="flex-1 relative min-h-0">
+            <canvas id="overallAttendanceChart" class="w-full h-full max-h-80"></canvas>
+          </div>
+        </div>
+        
+        <!-- Stats summary below chart -->
+        <div class="mt-4 grid grid-cols-3 gap-3 text-center">
+          <div class="bg-green-50 border border-green-200 rounded-lg p-2">
+            <div class="text-xs text-green-600 font-semibold">ON-TIME</div>
+            <div class="text-lg font-bold text-green-700">{{ attendance_rate }}</div>
+          </div>
+          <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-2">
+            <div class="text-xs text-yellow-600 font-semibold">LATE</div>
+            <div class="text-lg font-bold text-yellow-700">{{ late_percentage }}</div>
+          </div>
+          <div class="bg-red-50 border border-red-200 rounded-lg p-2">
+            <div class="text-xs text-red-600 font-semibold">ABSENT</div>
+            <div class="text-lg font-bold text-red-700">{{ absent_percentage }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Overall Attendance Chart Script -->
+<script>
+const overallCtx = document.getElementById('overallAttendanceChart').getContext('2d');
+
+// Create gradients for better visual appeal
+const greenGradient = overallCtx.createLinearGradient(0, 0, 0, 400);
+greenGradient.addColorStop(0, 'rgba(34, 197, 94, 0.9)');
+greenGradient.addColorStop(0.5, 'rgba(34, 197, 94, 0.7)');
+greenGradient.addColorStop(1, 'rgba(34, 197, 94, 0.4)');
+
+const yellowGradient = overallCtx.createLinearGradient(0, 0, 0, 400);
+yellowGradient.addColorStop(0, 'rgba(234, 179, 8, 0.9)');
+yellowGradient.addColorStop(0.5, 'rgba(234, 179, 8, 0.7)');
+yellowGradient.addColorStop(1, 'rgba(234, 179, 8, 0.4)');
+
+const redGradient = overallCtx.createLinearGradient(0, 0, 0, 400);
+redGradient.addColorStop(0, 'rgba(220, 38, 38, 0.9)');
+redGradient.addColorStop(0.5, 'rgba(220, 38, 38, 0.7)');
+redGradient.addColorStop(1, 'rgba(220, 38, 38, 0.4)');
+
+new Chart(overallCtx, {
+    type: 'bar',
+    data: {
+        labels: ["✅ On-Time", "⏰ Late", "❌ Absent"],
+        datasets: [{
+            label: 'Percentage',
+            data: [
+                parseFloat("{{ attendance_rate|replace('%','') }}"),
+                parseFloat("{{ late_percentage|replace('%','') }}"),
+                parseFloat("{{ absent_percentage|replace('%','') }}")
+            ],
+            backgroundColor: [greenGradient, yellowGradient, redGradient],
+            borderColor: [
+                'rgba(34, 197, 94, 1)',
+                'rgba(234, 179, 8, 1)',
+                'rgba(220, 38, 38, 1)'
+            ],
+            borderWidth: 3,
+            borderRadius: 12,
+            borderSkipped: false,
+            shadowOffsetX: 3,
+            shadowOffsetY: 3,
+            shadowBlur: 10,
+            shadowColor: 'rgba(0, 0, 0, 0.3)'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: {
+            duration: 2000,
+            easing: 'easeInOutBounce'
+        },
+        plugins: {
+            legend: { 
+                display: true,
+                position: 'bottom',
+                labels: {
+                    color: '#374151',
+                    font: {
+                        size: 14,
+                        weight: 'bold'
+                    },
+                    padding: 20
+                }
+            },
+            tooltip: { 
+                backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                titleColor: '#fff',
+                bodyColor: '#fff',
+                borderColor: 'rgba(255, 255, 255, 0.2)',
+                borderWidth: 1,
+                cornerRadius: 8,
+                displayColors: true,
+                callbacks: { 
+                    label: function(ctx) {
+                        return ctx.dataset.label + ': ' + ctx.raw + '%';
+                    },
+                    title: function(ctx) {
+                        return ctx[0].label;
+                    }
+                }
+            }
+        },
+        scales: {
+            y: { 
+                beginAtZero: true, 
+                max: 100,
+                grid: {
+                    color: 'rgba(156, 163, 175, 0.2)',
+                    lineWidth: 2
+                },
+                ticks: { 
+                    color: '#374151',
+                    font: { 
+                        size: 12,
+                        weight: 'bold'
+                    },
+                    callback: function(val) {
+                        return val + '%';
+                    },
+                    padding: 10
+                },
+                title: {
+                    display: true,
+                    text: 'Attendance Percentage (%)',
+                    color: '#374151',
+                    font: {
+                        size: 14,
+                        weight: 'bold'
+                    }
+                }
+            },
+            x: { 
+                grid: { 
+                    display: false 
+                },
+                ticks: { 
+                    color: '#374151',
+                    font: { 
+                        size: 13,
+                        weight: 'bold'
+                    },
+                    maxRotation: 0,
+                    padding: 10
+                },
+                title: {
+                    display: true,
+                    text: 'Attendance Status',
+                    color: '#374151',
+                    font: {
+                        size: 14,
+                        weight: 'bold'
+                    },
+                    padding: {
+                        top: 10
+                    }
+                }
+            }
+        },
+        layout: {
+            padding: {
+                top: 20,
+                right: 20,
+                bottom: 20,
+                left: 20
+            }
+        },
+        elements: {
+            bar: {
+                borderWidth: 3,
+                hoverBorderWidth: 4,
+                hoverBackgroundColor: function(context) {
+                    const value = context.dataset.data[context.dataIndex];
+                    if (context.dataIndex === 0) return 'rgba(34, 197, 94, 1)';
+                    if (context.dataIndex === 1) return 'rgba(234, 179, 8, 1)';
+                    return 'rgba(220, 38, 38, 1)';
+                }
+            }
+        }
+    }
+});
+
+// Set progress bar widths dynamically
+document.addEventListener('DOMContentLoaded', function() {
+  const progressBars = document.querySelectorAll('[data-width]');
+  progressBars.forEach(bar => {
+    const width = bar.dataset.width;
+    const left = bar.dataset.left;
+    
+    if (width) bar.style.width = width + '%';
+    if (left) bar.style.left = left + '%';
+  });
+});
+</script>
+
+<style>
+  .logo-background {
+    position: relative;
+  }
+
+  .logo-background::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: url('/static/logo.png');
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 50%;
+    opacity: 0.05;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .logo-background > * {
+    position: relative;
+    z-index: 10;
+  }
+</style>
+
+{% endblock %}

@@ -1,0 +1,1740 @@
+{% extends "base.html" %}
+{% block title %}Event Attendance{% endblock %}
+
+{% block content %}
+<div class="p-6 flex flex-col gap-6 h-screen logo-background" 
+     data-event-id="{{ event.id }}" 
+     data-start-time="{{ event.start_time or '' }}" 
+  data-cutoff-time="{{ event.cutoff_time or '' }}" 
+  data-time-out-start="{{ event.time_out_start or '' }}"
+  data-time-out-end="{{ event.time_out_end or '' }}"
+  data-event-date="{{ event.event_date or '' }}"
+     data-students='{{ students|tojson }}'>
+
+  <!-- Event Header + Live Clock + Export Button -->
+  <div class="flex flex-col md:flex-row md:justify-between md:items-center gap-4">
+   <div>
+  <h2 class="text-3xl font-black text-gray-900 tracking-wide">📅 {{ event.event_name }} - Attendance</h2>
+  <p class="text-gray-700 font-medium mt-1">Date: {{ event.event_date }} | Semester: {{ event.semester }}</p>
+  {% set st = event.start_time %}
+  {% set ct = event.cutoff_time %}
+  {% set tos = event.time_out_start %}
+  {% set toe = event.time_out_end %}
+  {% if st or ct %}
+    <p id="timeInSchedule" class="text-gray-700 font-medium mt-1">
+      {% if st %}
+        {% set h = st.split(':')[0] | int %}
+        {% set m = st.split(':')[1] | int %}
+        {% set ampm = "AM" if h < 12 else "PM" %}
+        {% set h12 = (h % 12) or 12 %}
+        🟢 Start: {{ "%d:%02d %s"|format(h12, m, ampm) }}
+      {% endif %}
+      {% if st and ct %} | {% endif %}
+      {% if ct %}
+        {% set h = ct.split(':')[0] | int %}
+        {% set m = ct.split(':')[1] | int %}
+        {% set ampm = "AM" if h < 12 else "PM" %}
+        {% set h12 = (h % 12) or 12 %}
+        ⏱ Cutoff: {{ "%d:%02d %s"|format(h12, m, ampm) }}
+      {% endif %}
+    </p>
+  {% endif %}
+  {% if tos or toe %}
+    <p id="timeOutSchedule" class="text-gray-700 font-medium mt-1 hidden">
+      {% if tos %}
+        {% set h = tos.split(':')[0] | int %}
+        {% set m = tos.split(':')[1] | int %}
+        {% set ampm = "AM" if h < 12 else "PM" %}
+        {% set h12 = (h % 12) or 12 %}
+        🔓 Time-Out Opens: {{ "%d:%02d %s"|format(h12, m, ampm) }}
+      {% endif %}
+      {% if tos and toe %} | {% endif %}
+      {% if toe %}
+        {% set h = toe.split(':')[0] | int %}
+        {% set m = toe.split(':')[1] | int %}
+        {% set ampm = "AM" if h < 12 else "PM" %}
+        {% set h12 = (h % 12) or 12 %}
+        🔒 Time-Out Closes: {{ "%d:%02d %s"|format(h12, m, ampm) }}
+      {% endif %}
+    </p>
+  {% endif %}
+</div>
+
+    <div class="flex gap-4 items-center">
+      <div id="liveClockContainer"
+           class="text-gray-800 font-mono text-2xl px-4 py-2 rounded-lg border border-gray-300 bg-white shadow-lg">
+        ⏰ <span id="liveClock">--:--:--</span>
+      </div>
+      <!-- Export Button -->
+     <a href="{{ url_for('event.export_excel', event_id=event.id) }}"
+   class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg shadow">
+   Export to Excel
+</a>
+
+    </div>
+  </div>
+
+  <div class="flex flex-col lg:flex-row gap-4 flex-1 overflow-hidden" style="max-height: calc(100vh - 180px);">
+
+    <!-- Compact Attendance Table (LEFT) -->
+    <div class="lg:flex-[0.7] bg-white border border-gray-200 rounded-xl shadow-lg p-4 flex flex-col overflow-hidden">
+      <!-- Enhanced Header -->
+      <div class="flex items-center justify-between mb-6">
+        <h3 class="text-2xl font-bold text-gray-800 flex items-center gap-3">
+          <div class="w-10 h-10 bg-gradient-to-br from-blue-600 to-purple-600 rounded-lg flex items-center justify-center">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path>
+            </svg>
+          </div>
+          Student Attendance Records
+        </h3>
+        <div class="text-sm text-gray-700 font-medium bg-gray-50 px-3 py-2 rounded-lg border">
+          <span class="font-semibold">Total Records:</span> 
+          <span id="recordCount" class="font-bold text-gray-800">{{ attendance|length }}</span>
+        </div>
+      </div>
+      
+      <!-- Fixed Table Container -->
+      <div class="flex-1 overflow-hidden rounded-lg border border-gray-200 shadow-sm bg-white">
+        <div class="overflow-x-auto overflow-y-auto" style="max-height: calc(100vh - 300px);">
+          <table class="min-w-full table-fixed divide-y divide-gray-200 text-sm">
+            <!-- Fixed Width Header -->
+            <thead class="bg-gradient-to-r from-gray-50 to-gray-100 sticky top-0 z-20">
+              <tr>
+                <th class="w-24 px-3 py-3 text-left text-xs font-semibold text-gray-800 uppercase tracking-wide border-b border-gray-300">
+                  <div class="flex items-center gap-1">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"></path>
+                    </svg>
+                    Student ID
+                  </div>
+                </th>
+                <th class="w-48 px-3 py-3 text-left text-xs font-semibold text-gray-800 uppercase tracking-wide border-b border-gray-300">
+                  <div class="flex items-center gap-1">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                    </svg>
+                    Full Name
+                  </div>
+                </th>
+                <th class="w-24 px-3 py-3 text-left text-xs font-semibold text-gray-800 uppercase tracking-wide border-b border-gray-300">
+                  <div class="flex items-center gap-1">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3a2 2 0 012-2h4a2 2 0 012 2v4m-6 6h6M5 21V9a2 2 0 012-2h10a2 2 0 012 2v12a2 2 0 01-2 2H7a2 2 0 01-2-2z"></path>
+                    </svg>
+                    Date
+                  </div>
+                </th>
+                <th class="w-20 px-3 py-3 text-center text-xs font-semibold text-gray-800 uppercase tracking-wide border-b border-gray-300">
+                  <div class="flex items-center justify-center gap-1">
+                    <svg class="w-3 h-3 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path>
+                    </svg>
+                    Time In
+                  </div>
+                </th>
+                <th class="w-20 px-3 py-3 text-center text-xs font-semibold text-gray-800 uppercase tracking-wide border-b border-gray-300">
+                  <div class="flex items-center justify-center gap-1">
+                    <svg class="w-3 h-3 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H4a3 3 0 01-3-3V7a3 3 0 013-3h6a3 3 0 013 3v1"></path>
+                    </svg>
+                    Time Out
+                  </div>
+                </th>
+                <th class="w-20 px-3 py-3 text-center text-xs font-semibold text-gray-800 uppercase tracking-wide border-b border-gray-300">
+                  <div class="flex items-center justify-center gap-1">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"></path>
+                    </svg>
+                    Actions
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <!-- Manual Entry Section -->
+            <tbody id="manualEntryBody" class="bg-gradient-to-r from-blue-50 to-indigo-50">
+              <tr class="border-b-2 border-blue-200">
+                <td class="w-24 px-3 py-3 relative">
+                  <div class="relative">
+                    <input type="text" id="inline_usn" 
+                           class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-blue-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all" 
+                           placeholder="Student ID..." autocomplete="off">
+                    <div id="usn_dropdown" class="autocomplete-dropdown hidden"></div>
+                  </div>
+                </td>
+                <td class="w-48 px-3 py-3 relative">
+                  <div class="relative">
+                    <input type="text" id="inline_name" 
+                           class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-blue-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all" 
+                           placeholder="Full Name..." autocomplete="off">
+                    <div id="name_dropdown" class="autocomplete-dropdown hidden"></div>
+                  </div>
+                </td>
+                <td class="w-24 px-3 py-3">
+        <input type="date" id="inline_date" value="{{ event.event_date }}" min="{{ event.event_date }}" max="{{ event.event_date }}"
+                         class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-blue-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all">
+                </td>
+                <td class="w-20 px-3 py-3">
+                  <input type="time" id="inline_time_in" 
+                         class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-green-200 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all">
+                </td>
+                <td class="w-20 px-3 py-3">
+                  <input type="time" id="inline_time_out" 
+                         class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-red-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 transition-all">
+                </td>
+                <td class="w-20 px-3 py-3 text-center">
+                  <button id="inlineSaveBtn" 
+                          class="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white px-4 py-2 rounded-lg font-semibold text-sm shadow-lg transition-all duration-200 transform hover:scale-105 active:scale-95">
+                    <span class="flex items-center gap-2">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+                      </svg>
+                      Add Record
+                    </span>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+            <!-- Attendance Records -->
+            <tbody id="attendanceTableBody" class="bg-white divide-y divide-gray-200">
+              {% if attendance %}
+              {% for record in attendance %}
+              <tr class="hover:bg-gray-50 transition-all duration-200 {% if record.time_in == 'Late' %}bg-orange-50 border-l-4 border-orange-400{% endif %}" 
+                  data-usn="{{ record.usn }}" 
+                  data-date="{{ record.date }}"
+                  data-time-in-raw="{{ record.time_in or '' }}"
+                  data-time-out-raw="{{ record.time_out or '' }}">
+                
+                <!-- Student ID -->
+                <td class="w-24 px-3 py-4 whitespace-nowrap usn-cell">
+                  <div class="flex items-center">
+                    <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center mr-3">
+                      <span class="text-white text-xs font-bold">{{ record.usn[-2:] }}</span>
+                    </div>
+                    <span class="text-sm font-mono font-semibold text-gray-900">{{ record.usn }}</span>
+                  </div>
+                </td>
+                
+                <!-- Student Name -->
+                <td class="w-48 px-3 py-4 whitespace-nowrap name-cell">
+                  <div class="flex items-center">
+                    <div class="w-8 h-8 bg-gradient-to-br from-green-500 to-teal-600 rounded-full flex items-center justify-center mr-3">
+                      <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                      </svg>
+                    </div>
+                    <span class="text-sm font-semibold text-gray-900">{{ record.name }}</span>
+                  </div>
+                </td>
+                
+                <!-- Date -->
+                <td class="w-24 px-3 py-4 whitespace-nowrap date-cell">
+                  <div class="flex items-center">
+                    <svg class="w-4 h-4 text-gray-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3a2 2 0 012-2h4a2 2 0 012 2v4m-6 6h6M5 21V9a2 2 0 012-2h10a2 2 0 012 2v12a2 2 0 01-2 2H7a2 2 0 01-2-2z"></path>
+                    </svg>
+                    <span class="text-sm font-medium text-gray-900">{{ record.date }}</span>
+                  </div>
+                </td>
+                <!-- Time In Status -->
+                <td class="w-20 px-3 py-4 whitespace-nowrap time-in-cell text-center">
+                  <span class="view-mode">
+                    {% if record.time_in %}
+                      {% if record.time_in == "Late" %}
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-orange-100 text-orange-800 border border-orange-200">
+                          <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                          </svg>
+                          Late Entry
+                        </span>
+                      {% else %}
+                        {% set _h = record.time_in.split(':')[0] | int %}
+                        {% set _m = record.time_in.split(':')[1] | int %}
+                        {% set _ampm = "AM" if _h < 12 else "PM" %}
+                        {% set _h12 = (_h % 12) or 12 %}
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800 border border-green-200">
+                          <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                          </svg>
+                          {{ "%d:%02d %s"|format(_h12, _m, _ampm) }}
+                        </span>
+                      {% endif %}
+                    {% else %}
+                      <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800 border border-red-200">
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        Absent
+                      </span>
+                    {% endif %}
+                  </span>
+                  <input type="time" class="edit-mode hidden w-full px-3 py-2 rounded-lg bg-white text-gray-800 border-2 border-green-200 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" value="{{ record.time_in or '' }}">
+                </td>
+                
+                <!-- Time Out Status -->
+                <td class="w-20 px-3 py-4 whitespace-nowrap time-out-cell text-center">
+                  <span class="view-mode">
+                    {% if record.time_out %}
+                      {% set _h = record.time_out.split(':')[0] | int %}
+                      {% set _m = record.time_out.split(':')[1] | int %}
+                      {% set _ampm = "AM" if _h < 12 else "PM" %}
+                      {% set _h12 = (_h % 12) or 12 %}
+                      <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-800 border border-blue-200">
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H4a3 3 0 01-3-3V7a3 3 0 013-3h6a3 3 0 013 3v1"></path>
+                        </svg>
+                        {{ "%d:%02d %s"|format(_h12, _m, _ampm) }}
+                      </span>
+                    {% else %}
+                      <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-600 border border-gray-200">
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        Pending
+                      </span>
+                    {% endif %}
+                  </span>
+                  <input type="time" class="edit-mode hidden w-full px-3 py-2 rounded-lg bg-white text-gray-800 border-2 border-red-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" value="{{ record.time_out or '' }}">
+                </td>
+                <!-- Actions -->
+                <td class="w-20 px-3 py-4 whitespace-nowrap text-center action-cell">
+                  <button class="edit-btn inline-flex items-center px-3 py-2 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white rounded-lg text-sm font-medium shadow-lg transition-all duration-200 transform hover:scale-105 active:scale-95" data-action="enable-edit-mode">
+                    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                    </svg>
+                    Edit
+                  </button>
+                  <div class="edit-actions hidden space-x-2 flex items-center justify-center">
+                    <button class="save-btn inline-flex items-center px-3 py-2 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white rounded-lg text-sm font-medium shadow-lg transition-all duration-200 transform hover:scale-105 active:scale-95" onclick="saveAttendance(this)">
+                      <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                      </svg>
+                      Save
+                    </button>
+                    <button class="cancel-btn inline-flex items-center px-3 py-2 bg-gradient-to-r from-gray-500 to-gray-600 hover:from-gray-600 hover:to-gray-700 text-white rounded-lg text-sm font-medium shadow-lg transition-all duration-200 transform hover:scale-105 active:scale-95" onclick="cancelEdit(this)">
+                      <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                      </svg>
+                      Cancel
+                    </button>
+                  </div>
+                </td>
+            </tr>
+              {% endfor %}
+              {% else %}
+              <tr>
+                <td colspan="6" class="px-4 py-16 text-center">
+                  <div class="flex flex-col items-center justify-center space-y-4">
+                    <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
+                      <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
+                      </svg>
+                    </div>
+                    <div class="text-center">
+                      <h3 class="text-lg font-medium text-gray-900 mb-1">No Attendance Records</h3>
+                      <p class="text-gray-700 font-medium text-sm">Start scanning student IDs or add manual entries to see attendance data here.</p>
+                    </div>
+                    <button onclick="document.getElementById('barcodeInput').focus()" 
+                            class="inline-flex items-center px-4 py-2 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white rounded-lg text-sm font-medium shadow transition-all duration-200">
+                      <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h4m-4 8h4m-4-4h4m-4-4h4M8 4h.01M8 8h.01M8 12h.01M8 16h.01M8 20h.01M4 4h.01M4 8h.01M4 12h.01M4 16h.01M4 20h.01"></path>
+                      </svg>
+                      Start Scanning
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Scanner (RIGHT) -->
+    <div class="lg:flex-[0.3] bg-gradient-to-br from-white to-gray-50 border border-gray-200 rounded-xl shadow-lg p-3 flex flex-col gap-2 relative">
+      <!-- Background Pattern -->
+      <div class="absolute inset-0 opacity-5">
+        <div class="absolute inset-0" style="background-image: radial-gradient(circle at 1px 1px, #3b82f6 1px, transparent 0); background-size: 20px 20px;"></div>
+      </div>
+      
+      <!-- Compact Header -->
+      <div class="relative z-10">
+        <div class="flex items-center justify-center mb-3">
+          <div class="w-8 h-8 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center shadow-md">
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h4m-4 8h4m-4-4h4m-4-4h4M8 4h.01M8 8h.01M8 12h.01M8 16h.01M8 20h.01M4 4h.01M4 8h.01M4 12h.01M4 16h.01M4 20h.01"></path>
+            </svg>
+          </div>
+        </div>
+        <h3 class="text-xl font-bold text-gray-800 text-center mb-2">
+          � Smart Scanner
+        </h3>
+        <p class="text-sm text-gray-600 text-center mb-4">Scan student ID cards or QR codes</p>
+      </div>
+      
+      <!-- Professional Mode Indicator -->
+      <div class="relative z-10 mb-3">
+        <span id="modeIndicator"
+              class="w-full px-2 py-2 rounded-lg text-white font-semibold bg-gradient-to-r from-green-500 to-emerald-500 shadow-md flex items-center justify-center gap-2 text-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path>
+          </svg>
+          Mode: Time In ⏰
+        </span>
+      </div>
+      
+      <!-- Professional Scanning Form -->
+      <div class="relative z-10">
+        <form id="attendanceForm" class="space-y-3">
+          <!-- Enhanced Input Field -->
+          <div class="relative group">
+            <input type="text" id="barcodeInput" name="barcode"
+                   placeholder="📱 Scan ID or type student number..."
+                   class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-center font-mono text-sm shadow-inner transition-all duration-300 group-hover:border-blue-400"
+                   autofocus required>
+            
+            <!-- Animated Scanner Line -->
+            <div class="absolute inset-0 pointer-events-none overflow-hidden rounded-xl">
+              <div id="scannerLine" class="hidden absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-blue-500 to-transparent animate-pulse"></div>
+            </div>
+            
+            <!-- Input Icon -->
+            <div class="absolute inset-y-0 right-0 flex items-center pr-4">
+              <div class="w-6 h-6 bg-gradient-to-br from-blue-500 to-purple-600 rounded-md flex items-center justify-center">
+                <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h4m-4 8h4m-4-4h4m-4-4h4M8 4h.01M8 8h.01M8 12h.01M8 16h.01M8 20h.01M4 4h.01M4 8h.01M4 12h.01M4 16h.01M4 20h.01"></path>
+                </svg>
+              </div>
+            </div>
+          </div>
+        
+          <!-- Professional Action Buttons -->
+          <div class="flex gap-2 mt-3">
+            <!-- Compact Scan Button -->
+            <button type="submit" id="scanBtn"
+                    class="flex-1 relative overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 text-white py-2 px-3 rounded-lg font-bold text-sm hover:shadow-lg hover:scale-105 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30 group">
+              <span class="relative z-10 flex items-center justify-center gap-1">
+                <svg class="w-4 h-4 group-hover:rotate-12 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <span class="font-bold tracking-wide">SCAN NOW</span>
+                <div class="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></div>
+              </span>
+              <!-- Animated overlay -->
+              <div class="absolute inset-0 bg-gradient-to-r from-white/0 via-white/30 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700"></div>
+            </button>
+            
+            <!-- Compact Mode Toggle Button -->
+            <button type="button" id="toggleModeBtn"
+                    class="px-3 py-2 bg-gradient-to-br from-orange-500 to-red-600 text-white rounded-lg hover:from-orange-600 hover:to-red-700 hover:shadow-lg transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-orange-500/30 group">
+              <div class="flex items-center gap-1">
+                <svg class="w-3 h-3 group-hover:rotate-180 transition-transform duration-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                </svg>
+                <span class="text-xs font-semibold">Switch to Time Out</span>
+              </div>
+            </button>
+          </div>
+        </form>
+        
+        <!-- Compact Status Display -->
+        <div class="mt-3 relative">
+          <div id="statusMessage" class="min-h-[2rem] p-2 rounded-lg bg-gradient-to-r from-gray-50 to-gray-100 border border-gray-200 flex items-center justify-center text-center transition-all duration-300">
+            <div class="flex items-center gap-1">
+              <div class="w-1.5 h-1.5 bg-blue-400 rounded-full animate-pulse"></div>
+              <span class="text-gray-600 font-medium text-xs">Ready to scan...</span>
+              <div class="w-1.5 h-1.5 bg-blue-400 rounded-full animate-pulse" style="animation-delay: 0.5s;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Quick Instructions -->
+      <div class="text-xs text-gray-700 font-medium border-t pt-2 mt-1">
+        <p class="font-medium mb-1">📋 Instructions:</p>
+        <ul class="text-xs space-y-0.5">
+          <li>• Point scanner at barcode/QR code</li>
+          <li>• Or manually type student ID</li>
+          <li>• Press Enter or click "SCAN NOW"</li>
+        </ul>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Manual Entry Modal -->
+<div id="manualModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+  <div class="bg-white rounded-xl p-6 w-full max-w-md shadow-lg border">
+    <h3 class="text-xl font-semibold text-gray-800 mb-3">Manual Attendance Entry</h3>
+    <form id="manualForm" class="space-y-3">
+      <div class="relative">
+        <label class="block text-gray-700 mb-1">USN</label>
+        <input type="text" id="manual_usn" 
+               class="w-full px-3 py-2 rounded bg-white text-gray-800 border border-gray-300" 
+               placeholder="Type USN..." autocomplete="off" required>
+        <div id="modal_usn_dropdown" class="autocomplete-dropdown hidden"></div>
+      </div>
+      <div class="relative">
+        <label class="block text-gray-700 mb-1">Name</label>
+        <input type="text" id="manual_name" 
+               class="w-full px-3 py-2 rounded bg-white text-gray-800 border border-gray-300" 
+               placeholder="Type Name..." autocomplete="off" required>
+        <div id="modal_name_dropdown" class="autocomplete-dropdown hidden"></div>
+      </div>
+      <div>
+        <label class="block text-gray-700 mb-1">Date</label>
+  <input type="date" id="manual_date" class="w-full px-3 py-2 rounded bg-white text-gray-800 border border-gray-300" value="{{ event.event_date }}" min="{{ event.event_date }}" max="{{ event.event_date }}" required>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-gray-700 mb-1">Time In</label>
+          <input type="time" id="manual_time_in" class="w-full px-3 py-2 rounded bg-white text-gray-800 border border-gray-300">
+        </div>
+        <div>
+          <label class="block text-gray-700 mb-1">Time Out</label>
+          <input type="time" id="manual_time_out" class="w-full px-3 py-2 rounded bg-white text-gray-800 border border-gray-300">
+        </div>
+      </div>
+      <div class="flex justify-end space-x-2 pt-2">
+        <button type="button" id="manualCancelBtn" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded">Cancel</button>
+        <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Profile Verification Modal -->
+<div id="profileModal" class="fixed inset-0 bg-black bg-opacity-70 hidden items-center justify-center z-50">
+  <div class="bg-gray-900 rounded-xl p-8 w-full max-w-lg shadow-2xl border-2 border-green-500 animate-pulse-slow">
+    <div class="flex flex-col items-center">
+      <!-- Profile Picture -->
+      <div class="w-40 h-40 rounded-full overflow-hidden mb-4 border-4 border-green-400 shadow-xl">
+        <img id="profileModalImage" src="" alt="Student Photo" class="w-full h-full object-cover">
+        <!-- Default avatar if no picture -->
+        <div id="profileModalDefaultAvatar" class="hidden w-full h-full bg-gray-700 flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-24 h-24 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
+              d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+          </svg>
+        </div>
+      </div>
+      
+      <!-- Student Info -->
+      <h2 id="profileModalName" class="text-3xl font-bold text-white mb-2 text-center">Student Name</h2>
+      <p id="profileModalDepartment" class="text-xl text-green-400 font-semibold mb-4">Department</p>
+      <p id="profileModalUSN" class="text-lg text-gray-700 font-medium mb-4">USN: 000000</p>
+      
+      <!-- Status Badge -->
+      <div id="profileModalStatus" class="px-6 py-3 rounded-lg text-white font-bold text-lg mb-4 bg-green-600">
+        ✓ Time In Recorded
+      </div>
+      
+      <!-- Close button (auto-closes after 3 seconds) -->
+      <p class="text-gray-600 font-medium text-sm">Closing automatically in <span id="modalCountdown">3</span> seconds...</p>
+    </div>
+  </div>
+</div>
+
+<!-- 🔊 Beep sound -->
+<audio id="beepSound" src="{{ url_for('static', filename='time_in.mp3') }}" preload="auto"></audio>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+// ===== Audio Notifications =====
+function playSuccessSound() {
+  try {
+    const audio = new Audio('/static/time_in.mp3');
+    audio.volume = 0.7; // Adjust volume (0.0 to 1.0)
+    audio.play().catch(e => console.log('Audio play failed:', e));
+  } catch (error) {
+    console.log('Audio creation failed:', error);
+  }
+}
+
+function playErrorSound() {
+  try {
+    // Create a short error beep using Web Audio API
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = audioContext.createOscillator();
+    const gainNode = audioContext.createGain();
+    
+    oscillator.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+    
+    oscillator.frequency.setValueAtTime(400, audioContext.currentTime); // Error frequency
+    gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+    
+    oscillator.start(audioContext.currentTime);
+    oscillator.stop(audioContext.currentTime + 0.3);
+  } catch (error) {
+    console.log('Error sound failed:', error);
+  }
+}
+
+// ===== Live Clock =====
+function updateClock() {
+  const now = new Date();
+  document.getElementById("liveClock").textContent = now.toLocaleTimeString('en-US', { hour12: true });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+let inlineTimeInField;
+let inlineTimeOutField;
+let manualTimeInField;
+let manualTimeOutField;
+
+function toggleFieldState(field, disable) {
+  if (!field) return;
+  field.disabled = disable;
+  field.classList.toggle('opacity-60', disable);
+  field.classList.toggle('cursor-not-allowed', disable);
+  field.classList.toggle('bg-gray-100', disable);
+  field.classList.toggle('bg-white', !disable);
+  if (disable) {
+    field.value = '';
+  }
+}
+
+// ===== Mode Handling =====
+let isTimeIn = true;
+function updateModeUI() {
+  const indicator = document.getElementById("modeIndicator");
+  const toggleBtn = document.getElementById("toggleModeBtn");
+  if (isTimeIn) {
+    indicator.innerHTML = `
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path>
+      </svg>
+      Mode: Time In ⏰
+    `;
+    indicator.className = "px-4 py-2 rounded-lg text-white font-bold bg-green-600 shadow mb-2 flex items-center justify-center gap-2";
+    toggleBtn.innerHTML = `
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H4a3 3 0 01-3-3V7a3 3 0 013-3h6a3 3 0 013 3v1"></path>
+      </svg>
+      Switch to Time Out 🔴
+    `;
+    toggleBtn.className = "bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded-lg shadow transition-all duration-200 flex items-center justify-center gap-2";
+  } else {
+    indicator.innerHTML = `
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H4a3 3 0 01-3-3V7a3 3 0 013-3h6a3 3 0 013 3v1"></path>
+      </svg>
+      Mode: Time Out ⏰
+    `;
+    indicator.className = "px-4 py-2 rounded-lg text-white font-bold bg-red-600 shadow mb-2 flex items-center justify-center gap-2";
+    toggleBtn.innerHTML = `
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path>
+      </svg>
+      Switch to Time In 🟢
+    `;
+    toggleBtn.className = "bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg shadow transition-all duration-200 flex items-center justify-center gap-2";
+  }
+
+  if (timeInSchedule) {
+    timeInSchedule.classList.toggle('hidden', !isTimeIn);
+  }
+  if (timeOutSchedule) {
+    timeOutSchedule.classList.toggle('hidden', isTimeIn);
+  }
+
+  toggleFieldState(manualTimeOutField, isTimeIn);
+  toggleFieldState(inlineTimeOutField, isTimeIn);
+  toggleFieldState(manualTimeInField, !isTimeIn);
+  toggleFieldState(inlineTimeInField, !isTimeIn);
+}
+document.getElementById("toggleModeBtn").addEventListener("click", () => {
+  isTimeIn = !isTimeIn;
+  updateModeUI();
+});
+
+// ===== Socket.IO Setup =====
+const socket = io();
+// Get data from container element
+const container = document.querySelector('[data-event-id]');
+const eventId = parseInt(container.dataset.eventId);
+const startTime = container.dataset.startTime;
+const cutoffTime = container.dataset.cutoffTime;
+const timeOutStart = container.dataset.timeOutStart;
+const timeOutEnd = container.dataset.timeOutEnd;
+const eventDate = container.dataset.eventDate;
+const timeInSchedule = document.getElementById('timeInSchedule');
+const timeOutSchedule = document.getElementById('timeOutSchedule');
+inlineTimeInField = document.getElementById('inline_time_in');
+inlineTimeOutField = document.getElementById('inline_time_out');
+manualTimeInField = document.getElementById('manual_time_in');
+manualTimeOutField = document.getElementById('manual_time_out');
+const studentsList = JSON.parse(container.dataset.students);
+
+// ===== Event Delegation for Buttons =====
+document.addEventListener('click', function(e) {
+  const action = e.target.dataset.action;
+  if (!action) return;
+  
+  if (action === 'enable-edit-mode') {
+    enableEditMode(e.target);
+  } else if (action === 'save-attendance') {
+    saveAttendance(e.target);
+  } else if (action === 'cancel-edit') {
+    cancelEdit(e.target);
+  }
+});
+
+// ===== Utility: Check Cutoff =====
+function isAfterCutoff() {
+  if (!cutoffTime) return false;
+  const now = new Date();
+  const [hours, minutes] = cutoffTime.split(":").map(Number);
+  const cutoff = new Date(now);
+  cutoff.setHours(hours, minutes, 0, 0);
+  return now > cutoff;
+}
+
+function isBeforeStart() {
+  if (!startTime) return false;
+  const now = new Date();
+  const [hours, minutes] = startTime.split(":").map(Number);
+  const start = new Date(now);
+  start.setHours(hours, minutes, 0, 0);
+  return now < start;
+}
+
+function parseDateOnly(value) {
+  if (!value) return null;
+  const normalized = value.replace(/\//g, '-');
+  const parts = normalized.split('-');
+  if (parts.length !== 3) return null;
+  let year, month, day;
+  if (parts[0].length === 4) {
+    [year, month, day] = parts.map(Number);
+  } else if (parts[2].length === 4) {
+    [day, month, year] = parts.map(Number);
+  } else {
+    return null;
+  }
+  const dateObj = new Date(year, month - 1, day);
+  if (isNaN(dateObj.getTime())) return null;
+  dateObj.setHours(0, 0, 0, 0);
+  return dateObj;
+}
+
+function isEventDayReached() {
+  if (!eventDate) return true;
+  const eventDay = parseDateOnly(eventDate);
+  if (!eventDay) return true;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return today >= eventDay;
+}
+
+function isBeforeTimeOutWindow() {
+  if (!timeOutStart) return false;
+  const now = new Date();
+  const [hours, minutes] = timeOutStart.split(":").map(Number);
+  const open = new Date(now);
+  open.setHours(hours, minutes, 0, 0);
+  return now < open;
+}
+
+function isAfterTimeOutWindow() {
+  if (!timeOutEnd) return false;
+  const now = new Date();
+  const [hours, minutes] = timeOutEnd.split(":").map(Number);
+  const close = new Date(now);
+  close.setHours(hours, minutes, 0, 0);
+  return now > close;
+}
+
+// ===== Attendance Logic =====
+async function sendAttendance(barcode) {
+  const msgEl = document.getElementById("statusMessage");
+  if (!isEventDayReached()) {
+    if (eventDate) {
+      const eventDayObj = parseDateOnly(eventDate);
+      const prettyDate = eventDayObj ? eventDayObj.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : eventDate;
+      msgEl.textContent = `Event date is scheduled on ${prettyDate}. Attendance opens on that day.`;
+    } else {
+      msgEl.textContent = "Attendance opens only on the scheduled event date.";
+    }
+    msgEl.className = "text-yellow-400";
+    return;
+  }
+  const beforeStart = isBeforeStart();
+  const afterCutoff = isAfterCutoff();
+  const beforeTimeOut = isBeforeTimeOutWindow();
+  const afterTimeOut = isAfterTimeOutWindow();
+
+  if (isTimeIn && beforeStart) {
+    msgEl.textContent = "Attendance has not started yet. Cannot Time In.";
+    msgEl.className = "text-yellow-400";
+    return;
+  }
+
+  if (isTimeIn && afterCutoff) {
+    msgEl.textContent = "⚠ Attendance cutoff time reached. Cannot Time In.";
+    msgEl.className = "text-yellow-400";
+    return;
+  }
+
+  if (!isTimeIn && beforeTimeOut) {
+    msgEl.textContent = "Time-out window has not opened yet. Please wait.";
+    msgEl.className = "text-yellow-400";
+    return;
+  }
+
+  if (!isTimeIn && afterTimeOut) {
+    msgEl.textContent = "Time-out window already closed. Cannot Time Out.";
+    msgEl.className = "text-yellow-400";
+    return;
+  }
+
+  const action = isTimeIn ? "time_in" : "time_out";
+
+  try {
+    const res = await fetch("/scan_attendance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ barcode, action, event_id: eventId }),
+    });
+
+    const data = await res.json();
+
+    if (res.ok) {
+      msgEl.textContent = `${barcode} ${isTimeIn ? "timed IN" : "timed OUT"} successfully.`;
+      msgEl.className = isTimeIn ? "text-green-400" : "text-red-400";
+      updateAttendanceRow(data.record);
+
+      // Show profile verification modal
+      showProfileModal(data.record, isTimeIn);
+
+      // 🔊 Play beep ONLY on the device that scanned
+      const beep = document.getElementById("beepSound");
+      beep.currentTime = 0;
+      beep.play();
+    } else {
+      msgEl.textContent = data.error || "Error recording attendance.";
+      msgEl.className = "text-red-400";
+    }
+  } catch (err) {
+    console.error(err);
+    msgEl.textContent = "Connection error.";
+    msgEl.className = "text-red-400";
+  }
+}
+
+// ===== Helpers =====
+function formatTime12(val) {
+  if (!val) return "-";
+  if (val === "Late") return "Late";
+  const [hStr, mStr] = String(val).split(":");
+  let h = parseInt(hStr, 10);
+  const m = parseInt(mStr, 10) || 0;
+  const ampm = h < 12 ? "AM" : "PM";
+  h = h % 12 || 12;
+  return `${h}:${m.toString().padStart(2,'0')} ${ampm}`;
+}
+
+// ===== Show Profile Verification Modal =====
+function showProfileModal(record, isTimeIn) {
+  const modal = document.getElementById('profileModal');
+  const profileImage = document.getElementById('profileModalImage');
+  const defaultAvatar = document.getElementById('profileModalDefaultAvatar');
+  const nameEl = document.getElementById('profileModalName');
+  const deptEl = document.getElementById('profileModalDepartment');
+  const usnEl = document.getElementById('profileModalUSN');
+  const statusEl = document.getElementById('profileModalStatus');
+  
+  // Set student information
+  nameEl.textContent = record.name;
+  deptEl.textContent = record.course || 'Department';
+  usnEl.textContent = `USN: ${record.usn}`;
+  
+  // Set status
+  if (isTimeIn) {
+    statusEl.textContent = '✓ Time In Recorded';
+    statusEl.className = 'px-6 py-3 rounded-lg text-white font-bold text-lg mb-4 bg-green-600';
+  } else {
+    statusEl.textContent = '✓ Time Out Recorded';
+    statusEl.className = 'px-6 py-3 rounded-lg text-white font-bold text-lg mb-4 bg-red-600';
+  }
+  
+  // Set profile picture
+  if (record.profile_picture) {
+    profileImage.src = `/static/uploads/profile_pictures/${record.profile_picture}`;
+    profileImage.classList.remove('hidden');
+    defaultAvatar.classList.add('hidden');
+  } else {
+    profileImage.classList.add('hidden');
+    defaultAvatar.classList.remove('hidden');
+  }
+  
+  // Show modal
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  
+  // Countdown and auto-close
+  let countdown = 3;
+  const countdownEl = document.getElementById('modalCountdown');
+  countdownEl.textContent = countdown;
+  
+  const countdownInterval = setInterval(() => {
+    countdown--;
+    countdownEl.textContent = countdown;
+    if (countdown <= 0) {
+      clearInterval(countdownInterval);
+      closeProfileModal();
+    }
+  }, 1000);
+  
+  // Allow manual close by clicking outside
+  modal.addEventListener('click', function(e) {
+    if (e.target === modal) {
+      clearInterval(countdownInterval);
+      closeProfileModal();
+    }
+  });
+}
+
+function closeProfileModal() {
+  const modal = document.getElementById('profileModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+// ===== Generate Time Badge Helper =====
+function generateTimeBadge(time, type) {
+  if (!time) {
+    return `
+      <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800 border border-red-200">
+        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        ${type === 'in' ? 'Absent' : 'Pending'}
+      </span>
+    `;
+  }
+  
+  if (time === 'Late') {
+    return `
+      <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-orange-100 text-orange-800 border border-orange-200">
+        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        Late Entry
+      </span>
+    `;
+  }
+  
+  // Format normal time
+  const [hours, minutes] = time.split(':');
+  const h = parseInt(hours);
+  const m = parseInt(minutes);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = ((h % 12) || 12);
+  const formattedTime = `${h12}:${m.toString().padStart(2, '0')} ${ampm}`;
+  
+  const bgColor = type === 'in' ? 'bg-green-100 text-green-800 border-green-200' : 'bg-blue-100 text-blue-800 border-blue-200';
+  const icon = type === 'in' ? 
+    '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path>' :
+    '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H4a3 3 0 01-3-3V7a3 3 0 013-3h6a3 3 0 013 3v1"></path>';
+  
+  return `
+    <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${bgColor} border">
+      <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        ${icon}
+      </svg>
+      ${formattedTime}
+    </span>
+  `;
+}
+
+// ===== Update/Add Table Row =====
+function updateAttendanceRow(data, isManual = false) {
+  const tbody = document.getElementById("attendanceTableBody");
+  let row = tbody.querySelector(`tr[data-usn="${data.usn}"][data-date="${data.date}"]`);
+
+  if (!row) {
+    row = document.createElement("tr");
+    row.className = "hover:bg-gray-50 transition-all duration-200";
+    row.dataset.usn = data.usn;
+    row.dataset.date = data.date;
+    row.dataset.timeInRaw = data.time_in || '';
+    row.dataset.timeOutRaw = data.time_out || '';
+    row.dataset.isManual = isManual ? 'true' : 'false';
+    tbody.prepend(row);
+  } else {
+    // Update data attributes
+    row.dataset.timeInRaw = data.time_in || '';
+    row.dataset.timeOutRaw = data.time_out || '';
+    if (isManual) row.dataset.isManual = 'true';
+  }
+
+  // Add manual entry indicator classes
+  const lateClass = (data.time_in === 'Late') ? 'bg-orange-50 border-l-4 border-orange-400' : '';
+  const manualClass = isManual ? 'bg-blue-50 border-l-4 border-blue-500' : '';
+  row.className = `hover:bg-gray-50 transition-all duration-200 ${lateClass} ${manualClass}`;
+
+  // Manual entry indicator
+  const manualIndicator = isManual ? `
+    <div class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 border border-blue-200 mb-1">
+      <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+      </svg>
+      Manual Entry
+    </div>
+  ` : '';
+
+  // Generate time badges
+  const timeInBadge = generateTimeBadge(data.time_in, 'in');
+  const timeOutBadge = generateTimeBadge(data.time_out, 'out');
+
+  row.innerHTML = `
+    <!-- Student ID -->
+    <td class="w-24 px-3 py-4 whitespace-nowrap usn-cell">
+      <div class="flex flex-col items-start">
+        ${manualIndicator}
+        <div class="flex items-center">
+          <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center mr-3">
+            <span class="text-white text-xs font-bold">${data.usn.slice(-2)}</span>
+          </div>
+          <span class="text-sm font-mono font-semibold text-gray-900">${data.usn}</span>
+        </div>
+      </div>
+    </td>
+    
+    <!-- Student Name -->
+    <td class="w-48 px-3 py-4 whitespace-nowrap name-cell">
+      <div class="flex items-center">
+        <div class="w-8 h-8 bg-gradient-to-br from-green-500 to-teal-600 rounded-full flex items-center justify-center mr-3">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+          </svg>
+        </div>
+        <span class="text-sm font-semibold text-gray-900">${data.name}</span>
+      </div>
+    </td>
+    
+    <!-- Date -->
+    <td class="w-24 px-3 py-4 whitespace-nowrap date-cell">
+      <div class="flex items-center">
+        <svg class="w-4 h-4 text-gray-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3a2 2 0 012-2h4a2 2 0 012 2v4m-6 6h6M5 21V9a2 2 0 012-2h10a2 2 0 012 2v12a2 2 0 01-2 2H7a2 2 0 01-2-2z"></path>
+        </svg>
+        <span class="text-sm font-medium text-gray-900">${data.date}</span>
+      </div>
+    </td>
+    
+    <!-- Time In -->
+    <td class="w-20 px-3 py-4 whitespace-nowrap time-in-cell text-center">
+      <span class="view-mode">${timeInBadge}</span>
+      <input type="time" class="edit-mode hidden w-full px-3 py-2 rounded-lg bg-white text-gray-800 border-2 border-green-200 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" value="${data.time_in || ''}">
+    </td>
+    
+    <!-- Time Out -->
+    <td class="w-20 px-3 py-4 whitespace-nowrap time-out-cell text-center">
+      <span class="view-mode">${timeOutBadge}</span>
+      <input type="time" class="edit-mode hidden w-full px-3 py-2 rounded-lg bg-white text-gray-800 border-2 border-red-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-500" value="${data.time_out || ''}">
+    </td>
+    
+    <!-- Actions -->
+    <td class="w-20 px-3 py-4 whitespace-nowrap text-center action-cell">
+      <button class="edit-btn inline-flex items-center px-3 py-2 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white rounded-lg text-sm font-medium shadow-lg transition-all duration-200 transform hover:scale-105 active:scale-95" data-action="enable-edit-mode">
+        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+        </svg>
+        Edit
+      </button>
+      <div class="edit-actions hidden space-x-2 flex items-center justify-center">
+        <button class="save-btn inline-flex items-center px-3 py-2 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white rounded-lg text-sm font-medium shadow-lg transition-all duration-200 transform hover:scale-105 active:scale-95" onclick="saveAttendance(this)">
+          <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          Save
+        </button>
+        <button class="cancel-btn inline-flex items-center px-3 py-2 bg-gradient-to-r from-gray-500 to-gray-600 hover:from-gray-600 hover:to-gray-700 text-white rounded-lg text-sm font-medium shadow-lg transition-all duration-200 transform hover:scale-105 active:scale-95" onclick="cancelEdit(this)">
+          <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+          Cancel
+        </button>
+      </div>
+    </td>
+  `;
+}
+
+// ===== Socket.IO real-time updates =====
+socket.on("attendance_update", (data) => {
+  if (data.event_id !== eventId) return;
+  updateAttendanceRow(data);
+  // ❌ No beep here → prevents all devices from beeping
+});
+
+// ===== Form submit =====
+document.getElementById("attendanceForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const barcode = document.getElementById("barcodeInput").value.trim();
+  if (barcode) {
+    sendAttendance(barcode);
+    document.getElementById("barcodeInput").value = "";
+  }
+});
+
+// Manual Entry Modal logic
+const manualModal = document.getElementById('manualModal');
+const openManualBtn = document.getElementById('openManualBtn');
+const manualCancelBtn = document.getElementById('manualCancelBtn');
+const manualForm = document.getElementById('manualForm');
+
+function openManualModal() {
+  manualModal.classList.remove('hidden');
+  manualModal.classList.add('flex');
+  document.getElementById('manual_usn').focus();
+}
+function closeManualModal() {
+  manualModal.classList.add('hidden');
+  manualModal.classList.remove('flex');
+}
+if (openManualBtn) openManualBtn.addEventListener('click', openManualModal);
+manualCancelBtn.addEventListener('click', closeManualModal);
+
+// ===== Autocomplete Functionality =====
+function setupAutocomplete(inputElement, dropdownElement, isUsn, pairedInput) {
+  let debounceTimer;
+  let currentFocus = -1;
+  
+  // Handle input typing
+  inputElement.addEventListener('input', function() {
+    clearTimeout(debounceTimer);
+    const value = this.value.trim();
+    
+    if (value.length < 2) {
+      dropdownElement.classList.add('hidden');
+      return;
+    }
+    
+    debounceTimer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/search_students?q=${encodeURIComponent(value)}`);
+        const students = await res.json();
+        
+        if (students.length === 0) {
+          dropdownElement.classList.add('hidden');
+          return;
+        }
+        
+        // Build dropdown HTML
+        dropdownElement.innerHTML = students.map((student, index) => `
+          <div class="autocomplete-item" data-usn="${student.usn}" data-name="${student.name}" data-index="${index}">
+            <div class="font-bold text-white">${student.usn}</div>
+            <div class="text-gray-700 font-medium text-sm">${student.name}</div>
+          </div>
+        `).join('');
+        
+        dropdownElement.classList.remove('hidden');
+        currentFocus = -1;
+        
+        // Add click handlers
+        dropdownElement.querySelectorAll('.autocomplete-item').forEach(item => {
+          item.addEventListener('click', function() {
+            selectStudent(this.dataset.usn, this.dataset.name);
+          });
+        });
+        
+      } catch (err) {
+        console.error('Autocomplete error:', err);
+      }
+    }, 300);
+  });
+  
+  // Handle keyboard navigation
+  inputElement.addEventListener('keydown', function(e) {
+    const items = dropdownElement.querySelectorAll('.autocomplete-item');
+    
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      currentFocus++;
+      if (currentFocus >= items.length) currentFocus = 0;
+      setActive(items);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      currentFocus--;
+      if (currentFocus < 0) currentFocus = items.length - 1;
+      setActive(items);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (currentFocus > -1 && items[currentFocus]) {
+        items[currentFocus].click();
+      }
+    } else if (e.key === 'Escape') {
+      dropdownElement.classList.add('hidden');
+    }
+  });
+  
+  function setActive(items) {
+    items.forEach((item, idx) => {
+      if (idx === currentFocus) {
+        item.classList.add('autocomplete-active');
+      } else {
+        item.classList.remove('autocomplete-active');
+      }
+    });
+  }
+  
+  function selectStudent(usn, name) {
+    inputElement.value = isUsn ? usn : name;
+    pairedInput.value = isUsn ? name : usn;
+    dropdownElement.classList.add('hidden');
+  }
+  
+  // Close dropdown when clicking outside
+  document.addEventListener('click', function(e) {
+    if (!inputElement.contains(e.target) && !dropdownElement.contains(e.target)) {
+      dropdownElement.classList.add('hidden');
+    }
+  });
+}
+
+// Setup inline entry autocomplete
+const inlineUsn = document.getElementById('inline_usn');
+const inlineName = document.getElementById('inline_name');
+const usnDropdown = document.getElementById('usn_dropdown');
+const nameDropdown = document.getElementById('name_dropdown');
+
+if (inlineUsn && inlineName && usnDropdown && nameDropdown) {
+  setupAutocomplete(inlineUsn, usnDropdown, true, inlineName);
+  setupAutocomplete(inlineName, nameDropdown, false, inlineUsn);
+}
+
+// Setup modal autocomplete
+const modalUsn = document.getElementById('manual_usn');
+const modalName = document.getElementById('manual_name');
+const modalUsnDropdown = document.getElementById('modal_usn_dropdown');
+const modalNameDropdown = document.getElementById('modal_name_dropdown');
+
+if (modalUsn && modalName && modalUsnDropdown && modalNameDropdown) {
+  setupAutocomplete(modalUsn, modalUsnDropdown, true, modalName);
+  setupAutocomplete(modalName, modalNameDropdown, false, modalUsn);
+}
+
+manualForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const usnVal = document.getElementById('manual_usn').value.trim();
+  const nameVal = document.getElementById('manual_name').value.trim();
+  const msgEl = document.getElementById('statusMessage');
+  
+  if (!usnVal || !nameVal) {
+    msgEl.textContent = 'Please enter both USN and Name.';
+    msgEl.className = 'text-red-400';
+    return;
+  }
+
+  if (!isEventDayReached()) {
+    msgEl.textContent = 'Manual attendance opens only on the scheduled event date.';
+    msgEl.className = 'text-yellow-400 font-semibold';
+    playErrorSound();
+    return;
+  }
+
+  if (isTimeIn && manualTimeOutField && manualTimeOutField.value) {
+    msgEl.textContent = 'Switch to Time Out mode before recording a time-out value.';
+    msgEl.className = 'text-yellow-400 font-semibold';
+    playErrorSound();
+    return;
+  }
+
+  if (!isTimeIn && manualTimeInField && manualTimeInField.value) {
+    msgEl.textContent = 'Switch to Time In mode before recording a time-in value.';
+    msgEl.className = 'text-yellow-400 font-semibold';
+    playErrorSound();
+    return;
+  }
+  
+  const payload = {
+    event_id: eventId,
+    usn: usnVal,
+    name: nameVal,
+    date: document.getElementById('manual_date').value,
+    time_in: document.getElementById('manual_time_in').value,
+    time_out: document.getElementById('manual_time_out').value
+  };
+  try {
+    const res = await fetch('/manual_attendance', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok) {
+      updateAttendanceRow(data.record, true); // Pass true to indicate manual entry
+      msgEl.textContent = '✅ Manual attendance saved successfully!';
+      msgEl.className = 'text-green-600 font-semibold';
+      
+      // Play success sound
+      playSuccessSound();
+      
+      closeManualModal();
+      manualForm.reset();
+    } else {
+      msgEl.textContent = '❌ ' + (data.error || 'Failed to save manual attendance.');
+      msgEl.className = 'text-red-600 font-semibold';
+      
+      // Play error sound
+      playErrorSound();
+    }
+  } catch (err) {
+    msgEl.textContent = 'Connection error.';
+    msgEl.className = 'text-red-400';
+  }
+});
+
+// Manual inline entry row logic
+(function() {
+  const usnInput = document.getElementById('inline_usn');
+  if (!usnInput) return;
+  const nameInput = document.getElementById('inline_name');
+  const dateInput = document.getElementById('inline_date');
+  const timeInInput = document.getElementById('inline_time_in');
+  const timeOutInput = document.getElementById('inline_time_out');
+  const saveBtn = document.getElementById('inlineSaveBtn');
+  const msgEl = document.getElementById('statusMessage');
+
+  saveBtn.addEventListener('click', async () => {
+    const usnVal = usnInput.value.trim();
+    const nameVal = nameInput.value.trim();
+    
+    if (!usnVal || !nameVal) {
+      msgEl.textContent = 'Please enter both USN and Name.';
+      msgEl.className = 'text-red-400';
+      return;
+    }
+
+    if (!isEventDayReached()) {
+      msgEl.textContent = 'Manual attendance opens only on the scheduled event date.';
+      msgEl.className = 'text-yellow-400 font-semibold';
+      playErrorSound();
+      return;
+    }
+
+    if (isTimeIn && inlineTimeOutField && inlineTimeOutField.value) {
+      msgEl.textContent = 'Switch to Time Out mode before recording a time-out value.';
+      msgEl.className = 'text-yellow-400 font-semibold';
+      playErrorSound();
+      return;
+    }
+
+    if (!isTimeIn && inlineTimeInField && inlineTimeInField.value) {
+      msgEl.textContent = 'Switch to Time In mode before recording a time-in value.';
+      msgEl.className = 'text-yellow-400 font-semibold';
+      playErrorSound();
+      return;
+    }
+
+    const payload = {
+      event_id: eventId,
+      usn: usnVal,
+      name: nameVal,
+      date: dateInput.value,
+      time_in: timeInInput.value,
+      time_out: timeOutInput.value
+    };
+
+    try {
+      const res = await fetch('/manual_attendance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        updateAttendanceRow(data.record, true); // Pass true to indicate manual entry
+        msgEl.textContent = '✅ Manual attendance saved successfully!';
+        msgEl.className = 'text-green-600 font-semibold';
+        
+        // Play success sound
+        playSuccessSound();
+        
+        // Clear fields
+        usnInput.value = '';
+        nameInput.value = '';
+        timeInInput.value = '';
+        timeOutInput.value = '';
+        
+        // Show success animation
+        saveBtn.innerHTML = `
+          <span class="flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+            </svg>
+            Added Successfully!
+          </span>
+        `;
+        
+        setTimeout(() => {
+          saveBtn.innerHTML = `
+            <span class="flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+              </svg>
+              Add Record
+            </span>
+          `;
+        }, 2000);
+        
+      } else {
+        msgEl.textContent = '❌ ' + (data.error || 'Failed to save manual attendance.');
+        msgEl.className = 'text-red-600 font-semibold';
+        
+        // Play error sound
+        playErrorSound();
+      }
+    } catch (err) {
+      msgEl.textContent = '❌ Connection error.';
+      msgEl.className = 'text-red-600 font-semibold';
+      
+      // Play error sound
+      playErrorSound();
+    }
+  });
+})();
+
+// ===== Inline Edit Functions =====
+function enableEditMode(btn) {
+  const row = btn.closest('tr');
+  
+  const timeInInput = row.querySelector('.time-in-cell .edit-mode');
+  const timeOutInput = row.querySelector('.time-out-cell .edit-mode');
+
+  if (timeInInput) {
+    toggleFieldState(timeInInput, !isTimeIn);
+  }
+  if (timeOutInput) {
+    toggleFieldState(timeOutInput, isTimeIn);
+  }
+
+  // Show edit inputs and hide view mode
+  row.querySelectorAll('.view-mode').forEach(el => el.classList.add('hidden'));
+  row.querySelectorAll('.edit-mode').forEach(el => el.classList.remove('hidden'));
+  
+  // Show save/cancel buttons, hide edit button
+  row.querySelector('.edit-btn').classList.add('hidden');
+  row.querySelector('.edit-actions').classList.remove('hidden');
+  
+  // Add editing class to row
+  row.classList.add('editing-row');
+}
+
+function cancelEdit(btn) {
+  const row = btn.closest('tr');
+  
+  // Reset inputs to original values
+  const timeInInput = row.querySelector('.time-in-cell .edit-mode');
+  const timeOutInput = row.querySelector('.time-out-cell .edit-mode');
+  
+  timeInInput.value = row.dataset.timeInRaw || '';
+  timeOutInput.value = row.dataset.timeOutRaw || '';
+
+  toggleFieldState(timeInInput, true);
+  toggleFieldState(timeOutInput, true);
+  
+  // Hide edit inputs and show view mode
+  row.querySelectorAll('.edit-mode').forEach(el => el.classList.add('hidden'));
+  row.querySelectorAll('.view-mode').forEach(el => el.classList.remove('hidden'));
+  
+  // Hide save/cancel buttons, show edit button
+  row.querySelector('.edit-actions').classList.add('hidden');
+  row.querySelector('.edit-btn').classList.remove('hidden');
+  
+  // Remove editing class
+  row.classList.remove('editing-row');
+}
+
+async function saveAttendance(btn) {
+  const row = btn.closest('tr');
+  const usn = row.dataset.usn;
+  const date = row.dataset.date;
+  
+  const timeInInput = row.querySelector('.time-in-cell .edit-mode');
+  const timeOutInput = row.querySelector('.time-out-cell .edit-mode');
+  
+  const timeIn = timeInInput.value.trim();
+  const timeOut = timeOutInput.value.trim();
+  
+  const msgEl = document.getElementById('statusMessage');
+
+  if (isTimeIn && timeOut) {
+    msgEl.textContent = 'Switch to Time Out mode before editing time-out values.';
+    msgEl.className = 'text-yellow-400 font-semibold';
+    playErrorSound();
+    btn.disabled = false;
+    btn.textContent = '✓ Save';
+    return;
+  }
+
+  if (!isTimeIn && timeIn) {
+    msgEl.textContent = 'Switch to Time In mode before editing time-in values.';
+    msgEl.className = 'text-yellow-400 font-semibold';
+    playErrorSound();
+    btn.disabled = false;
+    btn.textContent = '✓ Save';
+    return;
+  }
+  
+  // Disable buttons while saving
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  
+  try {
+    const res = await fetch('/update_attendance', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event_id: eventId,
+        usn: usn,
+        date: date,
+        time_in: timeIn,
+        time_out: timeOut
+      })
+    });
+    
+    const data = await res.json();
+    
+    if (res.ok) {
+      // Update the row with new data
+      updateAttendanceRow(data.record);
+      
+      // Update dataset
+      row.dataset.timeInRaw = timeIn;
+      row.dataset.timeOutRaw = timeOut;
+      
+      // Exit edit mode
+      cancelEdit(btn);
+      
+      msgEl.textContent = '✓ Attendance updated successfully!';
+      msgEl.className = 'text-green-400';
+      
+      // Clear message after 3 seconds
+      setTimeout(() => {
+        msgEl.textContent = '';
+      }, 3000);
+    } else {
+      msgEl.textContent = data.error || 'Failed to update attendance.';
+      msgEl.className = 'text-red-400';
+      btn.disabled = false;
+      btn.textContent = '✓ Save';
+    }
+  } catch (err) {
+    console.error('Error updating attendance:', err);
+    msgEl.textContent = 'Connection error. Please try again.';
+    msgEl.className = 'text-red-400';
+    btn.disabled = false;
+    btn.textContent = '✓ Save';
+  }
+}
+
+// Initialize mode UI
+updateModeUI();
+
+// Apply color coding to existing rows on page load
+function applyColorCoding() {
+  const rows = document.querySelectorAll('#attendanceTableBody tr');
+  rows.forEach(row => {
+    const timeInCell = row.querySelector('.time-in-cell');
+    const timeOutCell = row.querySelector('.time-out-cell');
+    
+    if (timeInCell && timeOutCell) {
+      const timeInText = timeInCell.querySelector('.view-mode').textContent.trim();
+      const timeOutText = timeOutCell.querySelector('.view-mode').textContent.trim();
+      
+      // Remove existing color classes
+      timeInCell.classList.remove('bg-red-500', 'bg-green-500', 'bg-orange-500', 'text-white', 'text-gray-300');
+      timeOutCell.classList.remove('bg-red-500', 'bg-green-500', 'bg-orange-500', 'text-white', 'text-gray-700');
+      
+      // Apply time-in colors
+      if (timeInText === 'Late') {
+        timeInCell.classList.add('bg-orange-500', 'text-white');
+      } else if (timeInText !== '-' && timeInText !== 'Absent') {
+        timeInCell.classList.add('bg-green-500', 'text-white');
+      } else {
+        timeInCell.classList.add('bg-red-500', 'text-white');
+      }
+      
+      // Apply time-out colors
+      if (timeOutText !== '-' && timeOutText !== 'Absent') {
+        timeOutCell.classList.add('bg-green-500', 'text-white');
+      } else {
+        timeOutCell.classList.add('bg-red-500', 'text-white');
+      }
+    }
+  });
+}
+
+// Apply colors on page load
+document.addEventListener('DOMContentLoaded', applyColorCoding);
+
+// Enhanced Scanning Animations
+document.addEventListener('DOMContentLoaded', function() {
+  const barcodeInput = document.getElementById('barcodeInput');
+  const scannerLine = document.getElementById('scannerLine');
+  const statusMessage = document.getElementById('statusMessage');
+  
+  // Show scanner line animation when input is focused
+  if (barcodeInput) {
+    barcodeInput.addEventListener('focus', function() {
+      if (scannerLine) {
+        scannerLine.classList.remove('hidden');
+      }
+      updateStatus('🔍 Scanner active - Ready for input...', 'scanning');
+    });
+    
+    barcodeInput.addEventListener('blur', function() {
+      if (scannerLine) {
+        scannerLine.classList.add('hidden');
+      }
+    });
+    
+    // Enhanced input feedback
+    barcodeInput.addEventListener('input', function() {
+      if (this.value.length > 0) {
+        updateStatus('📝 Processing input...', 'processing');
+      } else {
+        updateStatus('🔍 Scanner active - Ready for input...', 'scanning');
+      }
+    });
+  }
+  
+  function updateStatus(message, type) {
+    if (!statusMessage) return;
+    
+    const colors = {
+      scanning: 'bg-gradient-to-r from-blue-50 to-purple-50 border-blue-300 text-blue-700',
+      processing: 'bg-gradient-to-r from-yellow-50 to-orange-50 border-yellow-300 text-yellow-700',
+      success: 'bg-gradient-to-r from-green-50 to-emerald-50 border-green-300 text-green-700',
+      error: 'bg-gradient-to-r from-red-50 to-pink-50 border-red-300 text-red-700'
+    };
+    
+    statusMessage.className = `min-h-[4rem] p-4 rounded-xl border-2 flex items-center justify-center text-center transition-all duration-300 ${colors[type] || colors.scanning}`;
+    statusMessage.innerHTML = `
+      <div class="flex items-center gap-3">
+        <div class="w-3 h-3 bg-current rounded-full animate-pulse"></div>
+        <span class="font-medium">${message}</span>
+        <div class="w-3 h-3 bg-current rounded-full animate-pulse" style="animation-delay: 0.5s;"></div>
+      </div>
+    `;
+  }
+});
+</script>
+
+<style>
+/* Professional Typography */
+body, input, button, select, textarea {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-feature-settings: 'kern' 1;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Professional text contrast */
+.text-dark-pro {
+  color: #111827 !important;
+  font-weight: 500;
+}
+
+/* Professional Autocomplete Dropdown Styles */
+.autocomplete-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: white;
+  border: 2px solid #e5e7eb;
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+  max-height: 200px;
+  overflow-y: auto;
+  z-index: 1000;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.autocomplete-dropdown.hidden {
+  display: none;
+}
+
+.autocomplete-dropdown div {
+  padding: 12px 16px;
+  color: #1f2937 !important; /* Professional dark gray/black */
+  font-weight: 500;
+  font-size: 14px;
+  cursor: pointer;
+  border-bottom: 1px solid #f3f4f6;
+  transition: all 0.2s ease;
+  background-color: white;
+}
+
+.autocomplete-dropdown div:hover {
+  background-color: #3b82f6 !important; /* Professional blue hover */
+  color: white !important;
+  font-weight: 600;
+  transform: translateX(2px);
+}
+
+.autocomplete-dropdown div:last-child {
+  border-bottom: none;
+  border-radius: 0 0 6px 6px;
+}
+
+.autocomplete-dropdown div:first-child {
+  font-weight: 600;
+  color: #374151 !important;
+}
+
+/* Professional scrollbar for dropdown */
+.autocomplete-dropdown::-webkit-scrollbar {
+  width: 6px;
+}
+
+.autocomplete-dropdown::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+.autocomplete-dropdown::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+.autocomplete-dropdown::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.logo-background {
+  position: relative;
+}
+
+.logo-background::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: url('/static/logo.png');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 50%;
+  opacity: 0.05;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.logo-background > * {
+  position: relative;
+  z-index: 10;
+}
+</style>
+{% endblock %}

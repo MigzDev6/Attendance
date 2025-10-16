@@ -1,0 +1,662 @@
+{% extends "base.html" %}
+{% block title %}Create Account{% endblock %}
+
+{% block content %}
+<div class="flex flex-col h-full p-6 gap-8 bg-gray-50 min-h-full logo-background">
+
+  <!-- Flash Messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div id="flash-container" class="flex flex-col items-center space-y-2">
+        {% for category, message in messages %}
+          <div class="relative px-6 py-3 rounded-lg shadow-lg w-96 text-center border
+                      animate-fade-in
+                      {% if category == 'success' %} bg-green-50 text-green-800 border-green-200
+                      {% elif category == 'danger' %} bg-red-50 text-red-800 border-red-200
+                      {% elif category == 'info' %} bg-blue-50 text-blue-800 border-blue-200
+                      {% elif category == 'warning' %} bg-yellow-50 text-yellow-800 border-yellow-200 {% endif %}">
+            <span class="font-semibold">{{ message }}</span>
+            <button data-action="remove-flash" 
+                    class="absolute top-1 right-3 hover:text-gray-600 font-bold">
+              ✖
+            </button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <div class="text-center">
+    <h2 class="text-3xl font-bold text-gray-800">User Management</h2>
+    <p class="text-sm text-gray-500 mt-1">Maintain system access and roles from a single place.</p>
+  </div>
+
+  <!-- Button to Open Create Modal -->
+  <div class="text-center">
+    <button data-action="open-modal" data-modal="accountModal" 
+      class="px-6 py-3 bg-slate-800 text-white rounded-lg hover:bg-slate-900 transition shadow font-semibold">
+      Create Account
+    </button>
+  </div>
+
+  <!-- Accounts Table -->
+  <div class="overflow-x-auto mt-6">
+    <table class="w-full text-sm text-left border border-gray-200 rounded-lg overflow-hidden bg-white shadow-lg">
+      <thead class="bg-gradient-to-r from-gray-50 to-gray-100 border-b border-gray-200">
+        <tr>
+          <th class="px-4 py-4 font-bold text-gray-800 uppercase text-xs tracking-wider">ID</th>
+          <th class="px-4 py-4 font-bold text-gray-800 uppercase text-xs tracking-wider">Username</th>
+          <th class="px-4 py-4 font-bold text-gray-800 uppercase text-xs tracking-wider">User Type</th>
+          <th class="px-4 py-4 text-center font-bold text-gray-800 uppercase text-xs tracking-wider">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="bg-white">
+        {% for user in users %}
+        <tr class="border-b border-gray-200 hover:bg-gray-50 transition-colors duration-200 text-gray-800 hover:text-gray-900">
+          <td class="px-4 py-3 font-medium">{{ user.id }}</td>
+          <td class="px-4 py-3">{{ user.username }}</td>
+          <td class="px-4 py-3 capitalize">
+            <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full
+              {% if user.user_type == 'admin' %}bg-indigo-100 text-indigo-800{% else %}bg-sky-100 text-sky-800{% endif %}">
+              {% if user.user_type == 'admin' %}Admin{% else %}Officer{% endif %}
+            </span>
+          </td>
+          <td class="px-4 py-3">
+            <div class="flex gap-2 justify-center">
+              <!-- Edit Button -->
+              <button data-action="open-modal" data-modal="editModal{{ user.id }}" 
+                class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 hover:border-slate-300 transition duration-150">
+                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                </svg>
+                Edit
+              </button>
+              <!-- Delete Button -->
+              <button type="button" data-action="delete-user" data-user-id="{{ user.id }}" data-username="{{ user.username }}"
+                class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 hover:border-rose-300 transition duration-150">
+                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+                Delete
+              </button>
+              <!-- Hidden form for deletion -->
+              <form id="deleteForm{{ user.id }}" action="{{ url_for('auth.delete_account', user_id=user.id) }}" method="POST" class="hidden">
+              </form>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Edit Modal -->
+        <div id="editModal{{ user.id }}" class="fixed inset-0 bg-gray-100 bg-opacity-75 backdrop-blur-sm hidden flex items-center justify-center z-50 p-4" data-action="close-modal" data-modal="editModal{{ user.id }}">
+          <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-8 relative border border-gray-200 transform transition-all duration-300" style="animation: modalFadeIn 0.3s ease-out forwards;" onclick="event.stopPropagation();">
+            
+            <!-- Close Button -->
+            <button data-action="close-modal" data-modal="editModal{{ user.id }}" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-all duration-200">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+              </svg>
+            </button>
+
+            <!-- Header Section -->
+            <div class="text-center mb-8">
+              <div class="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg">
+                <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                </svg>
+              </div>
+              <h3 class="text-2xl font-bold text-gray-800 mb-2">Edit Account</h3>
+              <p class="text-gray-600 text-sm">Update user information</p>
+            </div>
+
+            <form action="{{ url_for('auth.update_account', user_id=user.id) }}" method="POST" class="space-y-4">
+              
+              <!-- Username -->
+              <div>
+                <label for="username{{ user.id }}" class="block text-sm font-medium text-gray-800">Username</label>
+                <input type="text" id="username{{ user.id }}" name="username" value="{{ user.username }}" required
+                  class="w-full mt-1 p-2 rounded bg-white border border-gray-300 text-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+              </div>
+
+              <!-- User Type -->
+              <div>
+                <label for="user_type{{ user.id }}" class="block text-sm font-medium text-gray-800">User Type</label>
+                <select id="user_type{{ user.id }}" name="user_type" required
+                  class="w-full mt-1 p-2 rounded bg-white border border-gray-300 text-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                  <option value="admin" {% if user.user_type=='admin' %}selected{% endif %}>Admin</option>
+                  <option value="officer" {% if user.user_type=='officer' %}selected{% endif %}>Officer</option>
+                </select>
+              </div>
+
+              <!-- Optional Password Change -->
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-sm font-medium text-gray-800">New Password (optional)</label>
+                  <input type="password" name="password" placeholder="Leave blank to keep"
+                         class="w-full mt-1 p-2 rounded bg-white border border-gray-300 text-gray-800 placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-gray-800">Confirm New Password</label>
+                  <input type="password" name="confirm_password" placeholder="Re-enter new password"
+                         class="w-full mt-1 p-2 rounded bg-white border border-gray-300 text-gray-800 placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+              </div>
+
+              <!-- Submit Buttons -->
+              <div class="flex justify-end gap-3 pt-4">
+                <button type="button" data-action="close-modal" data-modal="editModal{{ user.id }}" 
+                  class="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition duration-150 border border-gray-200">Cancel</button>
+                <button type="submit" 
+                  class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition duration-150 font-semibold">
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+        {% else %}
+        <tr>
+          <td colspan="4" class="text-center text-gray-400 py-4">No accounts yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Create Modal -->
+  <div id="accountModal" class="fixed inset-0 bg-gray-100 bg-opacity-75 backdrop-blur-sm hidden flex items-center justify-center z-50 p-4" data-action="close-modal" data-modal="accountModal">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-8 relative border border-gray-200 transform transition-all duration-300 scale-95 opacity-0" style="animation: modalFadeIn 0.3s ease-out forwards;" onclick="event.stopPropagation();">
+
+      <!-- Close Button -->
+      <button data-action="close-modal" data-modal="accountModal" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-all duration-200">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+        </svg>
+      </button>
+
+      <!-- Header Section -->
+      <div class="text-center mb-8">
+        <div class="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg">
+          <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+          </svg>
+        </div>
+        <h3 class="text-2xl font-bold text-gray-800 mb-2">Create New Account</h3>
+        <p class="text-gray-600 text-sm">Add a new user to the system</p>
+      </div>
+
+      <form action="{{ url_for('auth.create_account') }}" method="POST" class="space-y-6">
+        
+        <!-- Username -->
+        <div class="form-group">
+          <label for="username" class="block text-sm font-semibold text-gray-700 mb-2">Username</label>
+          <div class="relative">
+            <input type="text" id="username" name="username" required
+              class="w-full px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 placeholder-gray-400 focus:bg-white focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200 outline-none"
+              placeholder="Enter username">
+            <div class="absolute inset-y-0 right-0 flex items-center pr-3">
+              <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Password -->
+        <div class="form-group">
+          <label for="password" class="block text-sm font-semibold text-gray-700 mb-2">Password</label>
+          <div class="relative">
+            <input type="password" id="password" name="password" required placeholder="At least 8 characters"
+              class="w-full px-4 py-3 pr-12 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 placeholder-gray-400 focus:bg-white focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200 outline-none">
+            <button type="button" id="togglePassword" class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 transition-colors duration-200">
+              <svg id="eyeOpen" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+              </svg>
+              <svg id="eyeClosed" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L3 3m6.878 6.878L21 21"></path>
+              </svg>
+            </button>
+          </div>
+          <p id="password-feedback" class="text-xs mt-1 text-gray-500"></p>
+        </div>
+
+        <!-- Confirm Password -->
+        <div class="form-group">
+          <label for="confirm_password" class="block text-sm font-semibold text-gray-700 mb-2">Confirm Password</label>
+          <div class="relative">
+            <input type="password" id="confirm_password" name="confirm_password" required placeholder="Re-enter password"
+              class="w-full px-4 py-3 pr-20 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 placeholder-gray-400 focus:bg-white focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200 outline-none">
+            <div class="absolute inset-y-0 right-0 flex items-center gap-1 pr-3">
+              <div id="match-indicator" class="hidden">
+                <svg class="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+              </div>
+              <button type="button" id="toggleConfirmPassword" class="text-gray-400 hover:text-gray-600 transition-colors duration-200">
+                <svg id="eyeOpenConfirm" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                </svg>
+                <svg id="eyeClosedConfirm" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L3 3m6.878 6.878L21 21"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <p id="confirm-feedback" class="text-xs mt-1 text-gray-500"></p>
+        </div>
+
+        <!-- User Type -->
+        <div class="form-group">
+          <label for="user_type" class="block text-sm font-semibold text-gray-700 mb-2">User Type</label>
+          <div class="relative">
+            <select id="user_type" name="user_type" required
+              class="w-full px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 focus:bg-white focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200 outline-none appearance-none cursor-pointer">
+              <option value="admin">Admin</option>
+              <option value="officer">Officer</option>
+            </select>
+            <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+              <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Submit Buttons -->
+        <div class="flex gap-3 pt-6">
+          <button type="button" data-action="close-modal" data-modal="accountModal" 
+            class="flex-1 px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition duration-150 font-semibold border border-gray-200">
+            Cancel
+          </button>
+          <button type="submit" id="submit-btn"
+            class="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition duration-150 font-semibold shadow disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+            <span class="flex items-center justify-center gap-2">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v12m6-6H6"></path>
+              </svg>
+              Create Account
+            </span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Script -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Event delegation for all button actions
+  document.addEventListener('click', function(e) {
+    // Check if the clicked element or its parent has the action attribute
+    let target = e.target;
+    let action = target.dataset.action;
+    let modalId = target.dataset.modal;
+
+    // If not found on target, check parent elements (for SVG inside buttons)
+    while (!action && target.parentElement) {
+      target = target.parentElement;
+      action = target.dataset.action;
+      modalId = target.dataset.modal;
+    }
+
+    if (!action) return;
+    
+    if (action === 'open-modal') {
+      document.getElementById(modalId).classList.remove("hidden");
+      document.body.style.overflow = 'hidden'; // Prevent background scroll
+    } else if (action === 'close-modal') {
+      document.getElementById(modalId).classList.add("hidden");
+      document.body.style.overflow = ''; // Restore scroll
+      // Reset form when closing
+      if (modalId === 'accountModal') {
+        document.querySelector('#accountModal form').reset();
+        document.getElementById('password-feedback').textContent = '';
+        document.getElementById('confirm-feedback').textContent = '';
+        document.getElementById('submit-btn').disabled = true;
+      }
+    } else if (action === 'remove-flash') {
+      target.parentElement.remove();
+    } else if (action === 'delete-user') {
+      const userId = target.dataset.userId;
+      const username = target.dataset.username;
+      confirmDelete(userId, username);
+    }
+  });
+
+  // Password live validation
+  const passwordInput = document.getElementById("password");
+  const confirmInput = document.getElementById("confirm_password");
+  const feedback = document.getElementById("password-feedback");
+  const confirmFeedback = document.getElementById("confirm-feedback");
+  const submitBtn = document.getElementById("submit-btn");
+
+  function validate() {
+    const password = passwordInput.value;
+    const confirm = confirmInput.value;
+    let valid = true;
+
+    // Password length check
+    if (password.length < 8) {
+      feedback.textContent = "Password must be at least 8 characters.";
+      feedback.className = "text-red-500 text-xs mt-1";
+      valid = false;
+    } else {
+      feedback.textContent = "Password length looks good.";
+      feedback.className = "text-green-600 text-xs mt-1";
+    }
+
+    // Confirm password match
+    if (confirm && password !== confirm) {
+      confirmFeedback.textContent = "Passwords do not match.";
+      confirmFeedback.className = "text-red-500 text-xs mt-1";
+      valid = false;
+    } else if (confirm && password === confirm) {
+      confirmFeedback.textContent = "Passwords match.";
+      confirmFeedback.className = "text-green-600 text-xs mt-1";
+    } else {
+      confirmFeedback.textContent = "";
+    }
+
+    submitBtn.disabled = !valid;
+  }
+
+  passwordInput.addEventListener("input", validate);
+  confirmInput.addEventListener("input", validate);
+
+  // Show/Hide Password Functionality
+  const togglePassword = document.getElementById("togglePassword");
+  const toggleConfirmPassword = document.getElementById("toggleConfirmPassword");
+  const eyeOpen = document.getElementById("eyeOpen");
+  const eyeClosed = document.getElementById("eyeClosed");
+  const eyeOpenConfirm = document.getElementById("eyeOpenConfirm");
+  const eyeClosedConfirm = document.getElementById("eyeClosedConfirm");
+  const matchIndicator = document.getElementById("match-indicator");
+
+  // Toggle main password visibility
+  togglePassword.addEventListener("click", function() {
+    const type = passwordInput.getAttribute("type") === "password" ? "text" : "password";
+    passwordInput.setAttribute("type", type);
+    
+    if (type === "text") {
+      eyeOpen.classList.add("hidden");
+      eyeClosed.classList.remove("hidden");
+    } else {
+      eyeOpen.classList.remove("hidden");
+      eyeClosed.classList.add("hidden");
+    }
+  });
+
+  // Toggle confirm password visibility
+  toggleConfirmPassword.addEventListener("click", function() {
+    const type = confirmInput.getAttribute("type") === "password" ? "text" : "password";
+    confirmInput.setAttribute("type", type);
+    
+    if (type === "text") {
+      eyeOpenConfirm.classList.add("hidden");
+      eyeClosedConfirm.classList.remove("hidden");
+    } else {
+      eyeOpenConfirm.classList.remove("hidden");
+      eyeClosedConfirm.classList.add("hidden");
+    }
+  });
+
+  // Enhanced validation with visual indicators
+  function validate() {
+    const password = passwordInput.value;
+    const confirm = confirmInput.value;
+    let valid = true;
+
+    // Password length check
+    if (password.length < 8) {
+      feedback.textContent = "❌ Password must be at least 8 characters.";
+      feedback.className = "text-red-400 text-xs mt-1";
+      valid = false;
+    } else {
+      feedback.textContent = "✅ Strong enough.";
+      feedback.className = "text-green-400 text-xs mt-1";
+    }
+
+    // Confirm password match with visual indicator
+    if (confirm && password !== confirm) {
+      confirmFeedback.textContent = "❌ Passwords do not match.";
+      confirmFeedback.className = "text-red-400 text-xs mt-1";
+      matchIndicator.classList.add("hidden");
+      valid = false;
+    } else if (confirm && password === confirm && confirm.length > 0) {
+      confirmFeedback.textContent = "✅ Passwords match.";
+      confirmFeedback.className = "text-green-400 text-xs mt-1";
+      matchIndicator.classList.remove("hidden");
+    } else {
+      confirmFeedback.textContent = "";
+      matchIndicator.classList.add("hidden");
+    }
+
+    submitBtn.disabled = !valid;
+  }
+
+  // ESC key to close modals
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      // Close delete confirmation modal first
+      const deleteModal = document.querySelector('.fixed.inset-0.bg-black.bg-opacity-50');
+      if (deleteModal) {
+        cancelDelete();
+        return;
+      }
+      
+      // Find any visible modal and close it
+      const visibleModal = document.querySelector('[id*="Modal"]:not(.hidden)');
+      if (visibleModal) {
+        visibleModal.classList.add('hidden');
+        document.body.style.overflow = '';
+        
+        // Reset form if it's the create account modal
+        if (visibleModal.id === 'accountModal') {
+          document.querySelector('#accountModal form').reset();
+          document.getElementById('password-feedback').textContent = '';
+          document.getElementById('confirm-feedback').textContent = '';
+          document.getElementById('submit-btn').disabled = true;
+        }
+      }
+    }
+  });
+
+  // Direct event listeners for close buttons as fallback
+  function closeModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (modal) {
+      modal.classList.add('hidden');
+      document.body.style.overflow = '';
+      
+      // Reset form if it's the create account modal
+      if (modalId === 'accountModal') {
+        const form = document.querySelector('#accountModal form');
+        if (form) form.reset();
+        const passwordFeedback = document.getElementById('password-feedback');
+        const confirmFeedback = document.getElementById('confirm-feedback');
+        const submitBtn = document.getElementById('submit-btn');
+        if (passwordFeedback) passwordFeedback.textContent = '';
+        if (confirmFeedback) confirmFeedback.textContent = '';
+        if (submitBtn) submitBtn.disabled = true;
+      }
+    }
+  }
+
+  // Add direct listeners to all close buttons
+  document.querySelectorAll('[data-action="close-modal"]').forEach(button => {
+    button.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const modalId = this.dataset.modal;
+      closeModal(modalId);
+    });
+  });
+
+  // Add direct listeners to all open buttons
+  document.querySelectorAll('[data-action="open-modal"]').forEach(button => {
+    button.addEventListener('click', function(e) {
+      e.preventDefault();
+      const modalId = this.dataset.modal;
+      const modal = document.getElementById(modalId);
+      if (modal) {
+        modal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+      }
+    });
+  });
+
+}); // End DOMContentLoaded
+
+// Expose functions to global scope
+window.confirmDelete = confirmDelete;
+window.cancelDelete = cancelDelete;
+window.proceedDelete = proceedDelete;
+
+// Professional delete confirmation function
+function confirmDelete(userId, username) {
+  // Create professional confirmation modal
+  const confirmModal = document.createElement('div');
+  confirmModal.className = 'fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm flex items-center justify-center z-50 p-4';
+  confirmModal.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 relative border border-red-200 transform scale-95 opacity-0 transition-all duration-300" style="animation: modalFadeIn 0.3s ease-out forwards;">
+      <!-- Warning Icon -->
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16c-.77.833.192 2.5 1.732 2.5z"></path>
+          </svg>
+        </div>
+        <h3 class="text-xl font-bold text-gray-800 mb-2">Delete Account</h3>
+        <p class="text-gray-600">Are you sure you want to delete the account for <strong>"${username}"</strong>?</p>
+        <p class="text-sm text-red-600 mt-2">This action cannot be undone.</p>
+      </div>
+      
+      <!-- Action Buttons -->
+      <div class="flex gap-3">
+        <button onclick="cancelDelete()" class="flex-1 px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition-all duration-200 font-semibold">
+          Cancel
+        </button>
+        <button onclick="proceedDelete(${userId})" class="flex-1 px-4 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl transition-all duration-200 font-semibold shadow-lg hover:shadow-xl">
+          <span class="flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+            </svg>
+            Delete
+          </span>
+        </button>
+      </div>
+    </div>
+  `;
+  
+  document.body.appendChild(confirmModal);
+  document.body.style.overflow = 'hidden';
+  
+  // Add click outside to close
+  confirmModal.addEventListener('click', function(e) {
+    if (e.target === confirmModal) {
+      cancelDelete();
+    }
+  });
+}
+
+// Cancel delete function
+function cancelDelete() {
+  const modal = document.querySelector('.fixed.inset-0.bg-black.bg-opacity-50');
+  if (modal) {
+    modal.remove();
+    document.body.style.overflow = '';
+  }
+}
+
+// Proceed with delete function
+function proceedDelete(userId) {
+  const form = document.getElementById(`deleteForm${userId}`);
+  if (form) {
+    form.submit();
+  }
+  cancelDelete();
+}
+</script>
+
+<!-- Flash Animation -->
+<style>
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .animate-fade-in {
+    animation: fade-in 0.3s ease-out;
+  }
+  
+  .logo-background {
+    position: relative;
+  }
+
+  .logo-background::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: url('/static/logo.png');
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 50%;
+    opacity: 0.05;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .logo-background > * {
+    position: relative;
+    z-index: 10;
+  }
+
+  /* Professional Modal Animations */
+  @keyframes modalFadeIn {
+    from {
+      opacity: 0;
+      transform: scale(0.95) translateY(-20px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  /* Enhanced Form Styling */
+  .form-group {
+    position: relative;
+  }
+
+  .form-group input:focus + .absolute svg,
+  .form-group select:focus + .absolute svg {
+    color: #10b981;
+    transform: scale(1.1);
+  }
+
+  /* Custom Focus States */
+  .form-group input:focus,
+  .form-group select:focus {
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+  }
+
+  /* Button Hover Effects */
+  button:hover {
+    transform: translateY(-1px);
+  }
+
+  button:active {
+    transform: translateY(0);
+  }
+
+  /* Backdrop Blur Support */
+  .backdrop-blur-sm {
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+</style>
+{% endblock %}

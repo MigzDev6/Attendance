@@ -1,0 +1,525 @@
+{% extends "base.html" %}
+{% block title %}Student Profile{% endblock %}
+
+{% block content %}
+<div class="p-3 md:p-6 space-y-4 md:space-y-8 logo-background bg-gray-50 min-h-screen">
+
+  <!-- Page Title -->
+  <h2 class="text-xl md:text-3xl font-bold text-gray-800 tracking-wide mb-4 md:mb-6 relative z-10">🎓 Student Profile</h2>
+
+  <!-- Top Section -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Avatar Card -->
+    <div class="bg-white border border-gray-300 rounded-xl shadow-lg p-6 flex flex-col items-center justify-center relative z-10">
+      <div class="w-36 h-36 bg-gray-200 rounded-full flex items-center justify-center mb-4 overflow-hidden relative group">
+        {% if student.profile_picture %}
+        <img id="profileImage" src="{{ url_for('static', filename='uploads/profile_pictures/' + student.profile_picture) }}" 
+             alt="{{ student.name }}" class="w-full h-full object-cover">
+        {% else %}
+        <svg id="defaultAvatar" xmlns="http://www.w3.org/2000/svg" class="w-20 h-20 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
+            d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 
+            1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 
+            4v2h16v-2c0-2.66-5.33-4-8-4z" />
+        </svg>
+        {% endif %}
+        <!-- Hover overlay for upload -->
+        <div class="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer" data-action="trigger-file-input" data-target="fileInput">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-10 h-10 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </div>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" class="hidden">
+      <button data-action="trigger-file-input" data-target="fileInput" class="mb-3 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg shadow text-sm">
+        📷 Upload Photo
+      </button>
+      <h2 class="text-2xl font-bold text-gray-800">{{ student.name }}</h2>
+      <p class="text-green-600 font-medium">{{ student.course }}</p>
+    </div>
+
+    <!-- Info Card -->
+    <div class="lg:col-span-2 bg-white border border-gray-300 rounded-xl shadow-lg p-6 relative z-10">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-xl font-semibold text-gray-800">Student Information</h3>
+        <button id="editInfoBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg shadow text-sm flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          Edit Info
+        </button>
+      </div>
+      
+      <!-- Display Mode -->
+      <div id="displayMode" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 text-gray-800">
+        <div>
+          <p class="font-semibold text-gray-600">Name:</p>
+          <p id="displayName">{{ student.name }}</p>
+        </div>
+        <div>
+          <p class="font-semibold text-gray-600">USN:</p>
+          <p id="displayUSN">{{ student.usn }}</p>
+        </div>
+        <div>
+          <p class="font-semibold text-gray-600">Department:</p>
+          <p id="displayCourse">{{ student.course }}</p>
+        </div>
+        <div>
+          <p class="font-semibold text-gray-600">Contact:</p>
+          <p id="displayContact">{{ student.contact }}</p>
+        </div>
+        <div class="sm:col-span-2 lg:col-span-3">
+          <p class="font-semibold text-gray-600">Address:</p>
+          <p id="displayAddress">{{ student.address or "Not provided" }}</p>
+        </div>
+      </div>
+
+      <!-- Edit Mode -->
+      <div id="editMode" class="hidden">
+        <form id="editInfoForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div>
+            <label class="block font-semibold text-gray-600 mb-2">Name:</label>
+            <input type="text" id="editName" name="name" value="{{ student.name }}" 
+                   class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:outline-none focus:border-blue-500" required>
+          </div>
+          <div>
+            <label class="block font-semibold text-gray-600 mb-2">USN:</label>
+            <input type="text" id="editUSN" name="usn" value="{{ student.usn }}" 
+                   class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:outline-none focus:border-blue-500" 
+                   required title="Enter student USN">
+          </div>
+          <div>
+            <label class="block font-semibold text-gray-600 mb-2">Department:</label>
+            <select id="editCourse" name="course" class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:outline-none focus:border-blue-500" required>
+              <option value="">-- Select Department --</option>
+              <option value="CED" {% if student.course == 'CED' %}selected{% endif %}>CED</option>
+              <option value="BED" {% if student.course == 'BED' %}selected{% endif %}>BED</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-gray-600 mb-2">Contact:</label>
+            <input type="text" id="editContact" name="contact" value="{{ student.contact }}" 
+                   class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:outline-none focus:border-blue-500" required>
+          </div>
+          <div class="sm:col-span-2 lg:col-span-3">
+            <label class="block font-semibold text-gray-600 mb-2">Address:</label>
+            <textarea id="editAddress" name="address" rows="3" 
+                      class="w-full px-3 py-2 rounded-lg bg-white text-gray-800 border border-gray-300 focus:outline-none focus:border-blue-500" 
+                      placeholder="Enter complete address">{{ student.address or '' }}</textarea>
+          </div>
+          <div class="sm:col-span-2 lg:col-span-3 flex gap-3 justify-end">
+            <button type="button" id="cancelEditBtn" class="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg shadow">
+              Cancel
+            </button>
+            <button type="submit" id="saveEditBtn" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg shadow flex items-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+              </svg>
+              Save Changes
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Stats & History -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Attendance Stats -->
+    <div class="bg-white border border-gray-300 rounded-xl shadow-lg p-6 relative z-10">
+      <h3 class="text-xl font-semibold text-gray-800 mb-4">📊 Attendance Overview</h3>
+      <div class="grid grid-cols-4 gap-4">
+        <div class="bg-gray-50 rounded-xl p-4 text-center shadow border border-gray-200">
+          <h4 class="text-lg font-medium text-green-600 text-center">Attended</h4>
+          <p class="text-3xl font-bold text-gray-800 mt-2">{{ attended }}</p>
+        </div>
+        <div class="bg-gray-50 rounded-xl p-4 text-center shadow border border-gray-200">
+          <h4 class="text-lg font-medium text-red-600">Missed</h4>
+          <p class="text-3xl font-bold text-gray-800 mt-2">{{ missed }}</p>
+        </div>
+        <div class="bg-gray-50 rounded-xl p-4 text-center shadow border border-gray-200">
+          <h4 class="text-lg font-medium text-yellow-600">Late</h4>
+          <p class="text-3xl font-bold text-gray-800 mt-2">{{ late }}</p>
+        </div>
+        <div class="bg-gray-50 rounded-xl p-4 text-center shadow border border-gray-200">
+          <h4 class="text-lg font-medium text-purple-600">No Timeout</h4>
+          <p class="text-3xl font-bold text-gray-800 mt-2">{{ no_timeout }}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Event History -->
+    <div class="lg:col-span-2 bg-white border border-gray-300 rounded-xl shadow-lg p-6 relative z-10">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-2xl font-semibold text-gray-800">📅 Event History</h3>
+        <input id="searchInput" type="text" placeholder="Search events..." class="bg-white text-gray-800 px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring focus:ring-blue-500">
+      </div>
+
+      <!-- Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full border-collapse">
+          <thead>
+            <tr class="bg-gray-100 text-gray-700 text-left text-sm uppercase tracking-wider">
+              <th class="px-4 py-3 border border-gray-300">Event</th>
+              <th class="px-4 py-3 border border-gray-300">Date</th>
+              <th class="px-4 py-3 border border-gray-300">Status</th>
+            </tr>
+          </thead>
+          <tbody id="eventTableBody">
+            {% for event in events %}
+            <tr class="border-b border-gray-300 hover:bg-gray-50 transition">
+              <td class="px-4 py-3 text-gray-800 border border-gray-300">{{ event.event_name }}</td>
+              <td class="px-4 py-3 text-gray-600 border border-gray-300">{{ event.event_date }}</td>
+              <td class="px-4 py-3 border border-gray-300">
+  <span class="px-2 py-1 
+    {% if event.time_in == "" or event.time_in is none or event.time_in == "Absent" %}
+      bg-red-600
+    {% elif event.time_in == "Late" %}
+      bg-yellow-600
+    {% elif event.time_out == "" or event.time_out is none %}
+      bg-purple-600
+    {% else %}
+      bg-green-600
+    {% endif %}
+    text-white text-xs rounded">
+    
+    {% if event.time_in == "" or event.time_in is none or event.time_in == "Absent" %}
+      Missed
+    {% elif event.time_in == "Late" %}
+      Late
+    {% elif event.time_out == "" or event.time_out is none %}
+      No Timeout
+    {% else %}
+      Attended
+    {% endif %}
+  </span>
+</td>
+
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // Event delegation for button actions
+  document.addEventListener('click', function(e) {
+    const action = e.target.dataset.action;
+    if (!action) return;
+    
+    if (action === 'trigger-file-input') {
+      const targetId = e.target.dataset.target;
+      const input = document.getElementById(targetId);
+      if (input) input.click();
+    }
+  });
+
+  // Add file input change listener
+  const fileInput = document.getElementById('fileInput');
+  if (fileInput) {
+    fileInput.addEventListener('change', uploadProfilePicture);
+  }
+
+  const searchInput = document.getElementById("searchInput");
+  searchInput.addEventListener("input", function() {
+    const filter = this.value.toLowerCase();
+    const rows = document.querySelectorAll("#eventTableBody tr");
+    rows.forEach(row => {
+      const text = row.textContent.toLowerCase();
+      row.style.display = text.includes(filter) ? "" : "none";
+    });
+  });
+});
+
+// Upload profile picture function
+function uploadProfilePicture() {
+  const fileInput = document.getElementById('fileInput');
+  const file = fileInput.files[0];
+  
+  if (!file) {
+    alert('Please select a file');
+    return;
+  }
+  
+  // Validate file size (max 5MB)
+  if (file.size > 5 * 1024 * 1024) {
+    alert('File size must be less than 5MB');
+    return;
+  }
+  
+  // Validate file type
+  const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif'];
+  if (!allowedTypes.includes(file.type)) {
+    alert('Only PNG, JPG, JPEG, and GIF files are allowed');
+    return;
+  }
+  
+  // Create FormData and upload
+  const formData = new FormData();
+  formData.append('profile_picture', file);
+  
+  const usn = '{{ student.usn }}';
+  
+  fetch(`/upload_profile_picture/${usn}`, {
+    method: 'POST',
+    body: formData
+  })
+  .then(response => response.json())
+  .then(data => {
+    if (data.success) {
+      alert(data.message);
+      // Update the image preview
+      const profileImage = document.getElementById('profileImage');
+      const defaultAvatar = document.getElementById('defaultAvatar');
+      
+      if (profileImage) {
+        // Update existing image
+        profileImage.src = `/static/uploads/profile_pictures/${data.filename}?t=${new Date().getTime()}`;
+      } else {
+        // Replace default avatar with image - NO PAGE RELOAD!
+        const avatarCard = document.querySelector('.avatar-card');
+        avatarCard.innerHTML = `
+          <div class="relative group cursor-pointer" data-action="trigger-file-input" data-target="profilePictureInput">
+            <img id="profileImage" src="/static/uploads/profile_pictures/${data.filename}?t=${new Date().getTime()}"
+                 alt="Profile Picture" class="w-32 h-32 rounded-full object-cover border-4 border-green-500 glow-effect">
+            <div class="absolute inset-0 bg-black bg-opacity-50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+              <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93l.94-2h6.26l.94 2H16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+              </svg>
+            </div>
+          </div>`;
+      }
+    } else {
+      alert(data.message);
+    }
+  })
+  .catch(error => {
+    console.error('Error:', error);
+    alert('Failed to upload profile picture');
+  });
+}
+
+// Student info editing functionality
+document.addEventListener('DOMContentLoaded', function() {
+  const editInfoBtn = document.getElementById('editInfoBtn');
+  const displayMode = document.getElementById('displayMode');
+  const editMode = document.getElementById('editMode');
+  const cancelEditBtn = document.getElementById('cancelEditBtn');
+  const editInfoForm = document.getElementById('editInfoForm');
+
+  // Toggle to edit mode
+  editInfoBtn.addEventListener('click', function() {
+    displayMode.classList.add('hidden');
+    editMode.classList.remove('hidden');
+  });
+
+  // Cancel editing
+  cancelEditBtn.addEventListener('click', function() {
+    editMode.classList.add('hidden');
+    displayMode.classList.remove('hidden');
+  });
+
+  // Save changes
+  editInfoForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const saveBtn = document.getElementById('saveEditBtn');
+    const originalText = saveBtn.innerHTML;
+    saveBtn.innerHTML = '<div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div> Saving...';
+    saveBtn.disabled = true;
+
+    // Get form values with validation
+    const nameValue = document.getElementById('editName').value.trim();
+    const usnValue = document.getElementById('editUSN').value.trim();
+    const courseValue = document.getElementById('editCourse').value.trim();
+    const contactValue = document.getElementById('editContact').value.trim();
+    const addressValue = document.getElementById('editAddress').value.trim();
+
+    // Simple validation (same as Student List page)
+    if (!nameValue || !usnValue || !courseValue || !contactValue) {
+      showNotification('Please fill in all required fields.', 'error');
+      saveBtn.innerHTML = originalText;
+      saveBtn.disabled = false;
+      return;
+    }
+
+    const formData = {
+      name: nameValue,
+      usn: usnValue,
+      course: courseValue,
+      contact: contactValue,
+      address: addressValue
+    };
+
+    console.log('Updating student profile:', formData);
+
+    try {
+      const response = await fetch(`/update_student/{{ student.usn }}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(formData)
+      });
+
+      console.log('Response status:', response.status);
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      console.log('Server response:', data);
+
+      if (data.success) {
+        // Update all display values immediately
+        document.getElementById('displayName').textContent = formData.name;
+        document.getElementById('displayUSN').textContent = formData.usn;
+        document.getElementById('displayCourse').textContent = formData.course;
+        document.getElementById('displayContact').textContent = formData.contact;
+        document.getElementById('displayAddress').textContent = formData.address || 'Not provided';
+
+        // Update page header elements (student name and course in the avatar section)
+        const avatarNameElement = document.querySelector('h2.text-2xl.font-bold.text-gray-800');
+        const avatarCourseElement = document.querySelector('p.text-green-400.font-medium');
+        
+        if (avatarNameElement) avatarNameElement.textContent = formData.name;
+        if (avatarCourseElement) avatarCourseElement.textContent = formData.course;
+
+        // Update browser title to reflect new name
+        document.title = `${formData.name} - Student Profile`;
+
+        // Switch back to display mode
+        editMode.classList.add('hidden');
+        displayMode.classList.remove('hidden');
+
+        // Show success message with conflict info if applicable
+        let message = data.message || 'Student information updated successfully!';
+        if (data.had_conflict) {
+          message += ' Note: There was a USN conflict that has been resolved automatically.';
+        }
+        showNotification(message, 'success');
+        
+        console.log('✅ Student profile updated successfully!');
+        
+        // If USN was changed, redirect to the new URL after a longer delay for conflict messages
+        if (data.usn_changed && data.new_usn) {
+          const delayTime = data.had_conflict ? 4000 : 2000; // 4 seconds if there was a conflict
+          setTimeout(() => {
+            window.location.href = `/stud_profiling?usn=${encodeURIComponent(data.new_usn)}`;
+          }, delayTime);
+        }
+      } else {
+        showNotification(data.message || 'Failed to update student information', 'error');
+      }
+    } catch (error) {
+      console.error('Network/Parse error:', error);
+      showNotification('Network error or invalid response. Please check your connection and try again.', 'error');
+    } finally {
+      saveBtn.innerHTML = originalText;
+      saveBtn.disabled = false;
+    }
+  });
+});
+
+// Flash message function (same as Student List page)
+function showNotification(message, category = "success") {
+  // Create flash container if it doesn't exist
+  let flashContainer = document.getElementById("flash-container");
+  if (!flashContainer) {
+    flashContainer = document.createElement("div");
+    flashContainer.id = "flash-container";
+    flashContainer.className = "fixed inset-0 flex items-center justify-center z-50 pointer-events-none";
+    document.body.appendChild(flashContainer);
+  }
+
+  flashContainer.innerHTML = "";
+
+  const flashDiv = document.createElement("div");
+  flashDiv.className = `relative px-8 py-6 rounded-lg shadow-2xl w-96 h-32 flex flex-col items-center justify-center pointer-events-auto text-center animate-fade-in border-2
+      ${category === "success" ? "bg-green-100 text-green-800 border-green-400" : "bg-red-100 text-red-800 border-red-400"}`;
+  flashDiv.innerHTML = `
+      <svg class="w-8 h-8 mb-2 ${category === "success" ? "text-green-600" : "text-red-600"}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          ${category === "success" ? 
+              '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>' :
+              '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>'
+          }
+      </svg>
+      <span class="text-lg font-semibold">${message}</span>
+      <button class="absolute top-2 right-2 text-xl font-bold hover:opacity-60">&times;</button>
+  `;
+
+  flashDiv.querySelector("button").addEventListener("click", () => {
+      flashDiv.style.transform = "scale(0.8)";
+      flashDiv.style.opacity = "0";
+      setTimeout(() => flashDiv.remove(), 200);
+  });
+  flashContainer.appendChild(flashDiv);
+
+  // Auto-dismiss after 4 seconds for success, 8 seconds for errors
+  const dismissTime = category === "success" ? 4000 : 8000;
+  setTimeout(() => {
+      if (flashDiv.parentNode) {
+          flashDiv.style.transform = "scale(0.8)";
+          flashDiv.style.opacity = "0";
+          flashDiv.style.transition = "all 0.3s ease-out";
+          setTimeout(() => flashDiv.remove(), 300);
+      }
+  }, dismissTime);
+}
+</script>
+
+<style>
+/* Flash message animations (same as Student List page) */
+@keyframes fadeIn {
+    0% { 
+        opacity: 0; 
+        transform: scale(0.8) translateY(-20px); 
+    }
+    100% { 
+        opacity: 1; 
+        transform: scale(1) translateY(0); 
+    }
+}
+.animate-fade-in {
+    animation: fadeIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.logo-background {
+  position: relative;
+}
+
+.logo-background::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: url('/static/logo.png');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 50%;
+  opacity: 0.05;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.logo-background > * {
+  position: relative;
+  z-index: 10;
+}
+</style>
+
+{% endblock %}

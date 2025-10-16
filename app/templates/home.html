@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+
+{% block title %}Home - SSG E-Attendance{% endblock %}
+
+{% block content %}
+<div class="flex-1 flex items-center justify-center p-6 bg-white">
+  <div class="max-w-4xl w-full bg-white rounded-lg shadow-lg p-8 text-center led-border-container home-background">
+    <h1 class="text-4xl font-extrabold mb-4 text-black relative z-10">WELCOME TO SSG E-ATTENDANCE</h1>
+    <p class="text-gray-700 mb-6 relative z-10">Official Student Government SSG attendance and events management.</p>
+
+  <div class="flex flex-wrap justify-center gap-8 mt-6 items-center relative z-10">
+      {# Ordered logos - hide if missing via onerror #}
+      {% set ordered = [
+        'ACLC-LOGO-COLORED (2).png',
+        'OSAS LOGO.png',
+        'logo.png',
+        'BED LOGO 5 (1) (3).png',
+        'CED Logo (1).png',
+        'LCO.png',
+        'COMELEC.png'
+      ] %}
+
+      {% set small_group = ['BED LOGO 5 (1) (3).png', 'CED Logo (1).png', 'LCO.png', 'COMELEC.png'] %}
+      {% for fname in ordered %}
+      <div class="flex items-center justify-center">
+        {% set id = fname.rsplit('.',1)[0].replace(' ', '-').replace('(', '').replace(')', '').replace("'", '').lower() %}
+        {% if fname in small_group %}
+          <img src="{{ url_for('static', filename=fname) }}" alt="{{ fname }}" id="logo-{{ id }}" data-fname="{{ fname }}" tabindex="0" class="h-20 w-20 object-contain logo-item cursor-pointer" onerror="this.style.display='none'">
+        {% else %}
+          <img src="{{ url_for('static', filename=fname) }}" alt="{{ fname }}" id="logo-{{ id }}" data-fname="{{ fname }}" tabindex="0" class="h-28 w-28 object-contain logo-item cursor-pointer" onerror="this.style.display='none'">
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div id="logoDescription" class="mt-6 bg-gray-100 border border-gray-300 rounded-lg p-4 text-left text-gray-800 hidden transition-opacity duration-200 relative z-10">
+      <h4 id="logoDescriptionTitle" class="text-lg font-semibold text-black mb-2"></h4>
+      <p id="logoDescriptionText" class="text-sm text-gray-700"></p>
+    </div>
+
+    <div class="mt-8 relative z-10">
+      <a href="{{ url_for('dashboard.dashboard') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg shadow-md transition-all duration-200">Go to Dashboard</a>
+      <a href="{{ url_for('event.event') }}" class="inline-block ml-4 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg shadow-md transition-all duration-200">View Events</a>
+    </div>
+
+    <script>
+      // Normalize a filename to a canonical key used by both hover and mapping
+      function normalizeKey(name) {
+        return name.toLowerCase()
+                   .replace(/\.(png|jpg|jpeg|gif)$/,'')
+                   .replace(/[^a-z0-9]+/g,' ')
+                   .replace(/\s+/g,' ').trim();
+      }
+
+      const logoMap = {};
+      // Assign descriptions using normalized keys so they always match
+      logoMap[normalizeKey('ACLC-LOGO-COLORED (2).png')] = {
+        title: 'ACLC College of Butuan City, Inc.',
+        text: `ACLC College of Butuan City, Inc. is a leading institution of higher learning dedicated to providing quality education and holistic development to its students. Committed to academic excellence, technological advancement, and values formation, the college aims to produce competent, innovative, and socially responsible graduates who are prepared to meet the challenges of a rapidly evolving world.`
+      };
+      logoMap[normalizeKey('OSAS LOGO.png')] = {
+        title: 'Office of Student Affairs and Services (OSAS)',
+        text: `The Office of Student Affairs and Services (OSAS) serves as the center for student development and welfare in the institution. It ensures the holistic growth of students by providing programs and services that promote leadership, discipline, guidance, and community involvement. OSAS upholds the mission of nurturing responsible, well-rounded, and service-oriented individuals.`
+      };
+      logoMap[normalizeKey('logo.png')] = {
+        title: 'Supreme Student Government (SSG)',
+        text: `The Supreme Student Government (SSG) is the highest governing student body of the institution, representing the voice and interests of the student population. It promotes student leadership, cooperation, and active participation in school activities while fostering unity, discipline, and a spirit of service among students.`
+      };
+      logoMap[normalizeKey('BED LOGO 5 (1) (3).png')] = {
+        title: 'Business Education Department (BED)',
+        text: `The Business Education Department (BED) is dedicated to providing students with a strong foundation in business principles, management, marketing, and entrepreneurship. It aims to develop competent, ethical, and industry-ready professionals equipped with the knowledge and skills necessary to thrive in the corporate and entrepreneurial sectors.`
+      };
+      logoMap[normalizeKey('CED Logo (1).png')] = {
+        title: 'College of Education Department (CED)',
+        text: `The College of Education Department (CED) is committed to producing highly competent and compassionate educators who are equipped with pedagogical skills, professional ethics, and a deep sense of social responsibility. The department prepares future teachers to become effective facilitators of learning and agents of positive change in society.`
+      };
+      logoMap[normalizeKey('LCO.png')] = {
+        title: 'League of Campus Organizations (LCO)',
+        text: `The League of Campus Organizations (LCO) serves as the coordinating body of all accredited student organizations within the institution. It fosters collaboration, leadership, and active engagement among student organizations, ensuring that campus activities are aligned with the institution’s goals of holistic student development and community involvement.`
+      };
+      logoMap[normalizeKey('COMELEC.png')] = {
+        title: 'Campus Commission on Elections (COMELEC)',
+        text: `The Campus Commission on Elections (COMELEC) is an independent and impartial body responsible for supervising and administering all student elections within the institution. It ensures transparency, fairness, and integrity in the electoral process, upholding the democratic rights of students in choosing their representatives.`
+      };
+
+      function showDescription(key) {
+        const box = document.getElementById('logoDescription');
+        const titleEl = document.getElementById('logoDescriptionTitle');
+        const textEl = document.getElementById('logoDescriptionText');
+        if (!logoMap[key]) {
+          box.classList.add('hidden');
+          return;
+        }
+        titleEl.textContent = logoMap[key].title;
+        textEl.textContent = logoMap[key].text;
+        box.classList.remove('hidden');
+      }
+
+      function hideDescription() {
+        const box = document.getElementById('logoDescription');
+        box.classList.add('hidden');
+      }
+
+      document.querySelectorAll('.logo-item').forEach(img => {
+        img.addEventListener('click', (e) => {
+          const key = normalizeKey(e.target.dataset.fname);
+          const box = document.getElementById('logoDescription');
+          // Toggle: if same logo clicked and box is visible, hide it; otherwise show description
+          if (!box.classList.contains('hidden') && 
+              document.getElementById('logoDescriptionTitle').textContent === logoMap[key]?.title) {
+            hideDescription();
+          } else {
+            showDescription(key);
+          }
+        });
+        // Add visual feedback on hover
+        img.addEventListener('mouseenter', () => {
+          img.style.transform = 'scale(1.1)';
+          img.style.transition = 'transform 0.2s ease';
+        });
+        img.addEventListener('mouseleave', () => {
+          img.style.transform = 'scale(1)';
+        });
+      });
+    </script>
+  </div>
+</div>
+
+<style>
+  .home-background {
+    position: relative;
+  }
+
+  .home-background::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: url('/static/logo.png');
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 50%;
+    opacity: 0.05;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .home-background > * {
+    position: relative;
+    z-index: 10;
+  }
+</style>
+
+{% endblock %}
