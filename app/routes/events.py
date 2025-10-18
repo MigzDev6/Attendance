@@ -756,7 +756,8 @@ def export_excel(event_id):
 
     # Include all students: left join to the first attendance record per student for this event
     cur.execute("""
-        SELECT si.usn, si.name, a.date, a.time_in, a.time_out
+        SELECT si.usn, si.name, si.course, si.contact, si.address,
+               a.date, a.time_in, a.time_out
         FROM student_info si
         LEFT JOIN (
             SELECT usn, MIN(date) AS date,
@@ -769,6 +770,43 @@ def export_excel(event_id):
         ORDER BY si.name
     """, (event_id,))
     rows = cur.fetchall()
+
+    # Pre-compute per-student attendance totals used in the Excel export
+    cur.execute("SELECT COUNT(*) AS total_events FROM events")
+    total_events_row = cur.fetchone()
+    total_events = total_events_row["total_events"] if total_events_row else 0
+
+    cur.execute("""
+        SELECT ea.usn, COUNT(DISTINCT ea.event_id) AS attended_count
+        FROM event_attendance ea
+        INNER JOIN events e ON ea.event_id = e.id
+        WHERE ea.time_in IS NOT NULL
+          AND ea.time_in != ''
+          AND ea.time_in != 'Absent'
+          AND ea.time_in != 'Late'
+        GROUP BY ea.usn
+    """)
+    attended_counts = {row["usn"]: row["attended_count"] for row in cur.fetchall()}
+
+    cur.execute("""
+        SELECT ea.usn, COUNT(DISTINCT ea.event_id) AS late_count
+        FROM event_attendance ea
+        INNER JOIN events e ON ea.event_id = e.id
+        WHERE ea.time_in = 'Late'
+        GROUP BY ea.usn
+    """)
+    late_counts = {row["usn"]: row["late_count"] for row in cur.fetchall()}
+
+    cur.execute("""
+        SELECT ea.usn, COUNT(*) AS no_timeout_count
+        FROM event_attendance ea
+        INNER JOIN events e ON ea.event_id = e.id
+        WHERE ea.time_in IS NOT NULL
+          AND ea.time_in != ''
+          AND (ea.time_out IS NULL OR ea.time_out = '')
+        GROUP BY ea.usn
+    """)
+    no_timeout_counts = {row["usn"]: row["no_timeout_count"] for row in cur.fetchall()}
     conn.close()
 
     if not rows:
@@ -826,17 +864,42 @@ def export_excel(event_id):
         except Exception:
             return val
 
-    data = [
-        (
-            row["usn"],
+    data = []
+    for row in rows:
+        usn = row["usn"]
+        attended_total = attended_counts.get(usn, 0)
+        late_total = late_counts.get(usn, 0)
+        no_timeout_total = no_timeout_counts.get(usn, 0)
+        missed_total = max(total_events - (attended_total + late_total), 0)
+        data.append((
+            usn,
             row["name"],
             (row["date"] or event_date),
             _to_12h(row["time_in"]),
-            _to_12h_out(row["time_out"]) 
-        )
-        for row in rows
-    ]
-    df = pd.DataFrame(data, columns=["USN", "Name", "Date", "Time In", "Time Out"])
+            _to_12h_out(row["time_out"]),
+            attended_total,
+            missed_total,
+            late_total,
+            no_timeout_total
+        ))
+
+    df = pd.DataFrame(
+        data,
+        columns=[
+            "USN",
+            "Name",
+            "Date",
+            "Time In",
+            "Time Out",
+            "Attended",
+            "Missed",
+            "Late",
+            "No Timeout"
+        ]
+    )
+
+    time_in_col_idx = df.columns.get_loc("Time In")
+    time_out_col_idx = df.columns.get_loc("Time Out")
 
     total_students = len(rows)
     time_in_on_time = 0
@@ -924,6 +987,27 @@ def export_excel(event_id):
             'bg_color': '#FFA500',   # Orange background for late
             'font_color': 'black'
         })
+        attended_format = workbook.add_format({
+            'bg_color': '#DCFCE7',
+            'font_color': '#166534'
+        })
+        missed_format = workbook.add_format({
+            'bg_color': '#FEE2E2',
+            'font_color': '#991B1B'
+        })
+        late_format = workbook.add_format({
+            'bg_color': '#FEF3C7',
+            'font_color': '#92400E'
+        })
+        no_timeout_format = workbook.add_format({
+            'bg_color': '#EDE9FE',
+            'font_color': '#6B21A8'
+        })
+
+        attended_col_idx = df.columns.get_loc("Attended")
+        missed_col_idx = df.columns.get_loc("Missed")
+        late_col_idx = df.columns.get_loc("Late")
+        no_timeout_col_idx = df.columns.get_loc("No Timeout")
 
         # Apply color coding based on attendance status
         data_start_row = table_start_row + 1
@@ -936,29 +1020,35 @@ def export_excel(event_id):
             if time_in_value != 'Absent' and time_out_value != 'Absent':
                 if time_in_value == 'Late':
                     # Late arrival - orange for time-in, green for time-out
-                    worksheet.write(excel_row, 3, time_in_value, orange_format)
-                    worksheet.write(excel_row, 4, time_out_value, green_format)
+                    worksheet.write(excel_row, time_in_col_idx, time_in_value, orange_format)
+                    worksheet.write(excel_row, time_out_col_idx, time_out_value, green_format)
                 else:
                     # On time - green for both
-                    worksheet.write(excel_row, 3, time_in_value, green_format)
-                    worksheet.write(excel_row, 4, time_out_value, green_format)
+                    worksheet.write(excel_row, time_in_col_idx, time_in_value, green_format)
+                    worksheet.write(excel_row, time_out_col_idx, time_out_value, green_format)
             
             # Case 2: Student has time-in but no time-out
             elif time_in_value != 'Absent' and time_out_value == 'Absent':
                 if time_in_value == 'Late':
                     # Late arrival but didn't time out - orange for time-in, red for time-out
-                    worksheet.write(excel_row, 3, time_in_value, orange_format)
-                    worksheet.write(excel_row, 4, time_out_value, red_format)
+                    worksheet.write(excel_row, time_in_col_idx, time_in_value, orange_format)
+                    worksheet.write(excel_row, time_out_col_idx, time_out_value, red_format)
                 else:
                     # On time but didn't time out - green for time-in, red for time-out
-                    worksheet.write(excel_row, 3, time_in_value, green_format)
-                    worksheet.write(excel_row, 4, time_out_value, red_format)
+                    worksheet.write(excel_row, time_in_col_idx, time_in_value, green_format)
+                    worksheet.write(excel_row, time_out_col_idx, time_out_value, red_format)
             
             # Case 3: Student is completely absent (no time-in, no time-out)
             else:
                 # Red for both columns
-                worksheet.write(excel_row, 3, time_in_value, red_format)
-                worksheet.write(excel_row, 4, time_out_value, red_format)
+                worksheet.write(excel_row, time_in_col_idx, time_in_value, red_format)
+                worksheet.write(excel_row, time_out_col_idx, time_out_value, red_format)
+
+            # Apply overview-inspired color coding to totals
+            worksheet.write(excel_row, attended_col_idx, df.iloc[row_num]['Attended'], attended_format)
+            worksheet.write(excel_row, missed_col_idx, df.iloc[row_num]['Missed'], missed_format)
+            worksheet.write(excel_row, late_col_idx, df.iloc[row_num]['Late'], late_format)
+            worksheet.write(excel_row, no_timeout_col_idx, df.iloc[row_num]['No Timeout'], no_timeout_format)
 
     output.seek(0)
     safe_event_name = ''.join(ch if ch.isalnum() or ch in (' ', '-', '_') else '_' for ch in (event_name or "event"))
